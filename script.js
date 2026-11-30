@@ -77,8 +77,13 @@ const config = {
   ]
 };
 
+const prefersReducedMotion =
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 // =========================
-// STAR BACKGROUND
+// SNOW + STARS BACKGROUND
+// falling snowflakes that twinkle, a little mouse parallax,
+// and an occasional shooting star
 // =========================
 
 function initStars() {
@@ -88,53 +93,122 @@ function initStars() {
 
   const ctx = canvas.getContext("2d");
 
+  let mouseX = 0;
+  let mouseY = 0;
+  let parallaxX = 0;
+  let parallaxY = 0;
+
   function resize() {
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
   }
 
   resize();
-
   window.addEventListener("resize", resize);
 
-  const stars = [];
+  // mouse position as -1..1 from the centre of the screen
+  window.addEventListener("mousemove", (e) => {
+    mouseX = (e.clientX / window.innerWidth - 0.5) * 2;
+    mouseY = (e.clientY / window.innerHeight - 0.5) * 2;
+  });
 
-  for (let i = 0; i < 100; i++) {
+  const flakes = [];
+  const COUNT = prefersReducedMotion ? 50 : 130;
 
-    stars.push({
+  for (let i = 0; i < COUNT; i++) {
+    flakes.push({
       x: Math.random() * canvas.width,
       y: Math.random() * canvas.height,
-      radius: Math.random() * 1.6 + 0.3,
-      speed: Math.random() * 0.45 + 0.1
+      radius: Math.random() * 1.8 + 0.4,
+      speed: Math.random() * 0.35 + 0.1,
+      sway: Math.random() * 0.6 + 0.2,   // how far it drifts sideways
+      phase: Math.random() * Math.PI * 2, // twinkle + sway offset
+      twinkle: Math.random() * 0.02 + 0.008
     });
+  }
 
+  const shooters = [];
+  let nextShooter = 240 + Math.random() * 400; // frames until the next one
+
+  function spawnShooter() {
+    const fromLeft = Math.random() < 0.5;
+    shooters.push({
+      x: fromLeft ? Math.random() * canvas.width * 0.5 : canvas.width * (0.5 + Math.random() * 0.5),
+      y: Math.random() * canvas.height * 0.35,
+      vx: (fromLeft ? 1 : -1) * (6 + Math.random() * 3),
+      vy: 2.5 + Math.random() * 2,
+      life: 1
+    });
   }
 
   function animate() {
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    ctx.fillStyle = "#ffffff";
+    // ease the parallax toward the mouse
+    parallaxX += (mouseX - parallaxX) * 0.04;
+    parallaxY += (mouseY - parallaxY) * 0.04;
 
-    for (const star of stars) {
+    for (const f of flakes) {
 
-      star.y += star.speed;
+      f.phase += f.twinkle;
+      f.y += f.speed;
 
-      if (star.y > canvas.height) {
-        star.y = 0;
-        star.x = Math.random() * canvas.width;
+      const drift = Math.sin(f.phase * 2) * f.sway;
+
+      if (f.y > canvas.height + 5) {
+        f.y = -5;
+        f.x = Math.random() * canvas.width;
       }
 
-      ctx.beginPath();
-      ctx.arc(
-        star.x,
-        star.y,
-        star.radius,
-        0,
-        Math.PI * 2
-      );
-      ctx.fill();
+      // bigger flakes are "closer", so they shift more with the mouse
+      const px = f.x + drift - parallaxX * f.radius * 8;
+      const py = f.y - parallaxY * f.radius * 5;
 
+      const alpha = 0.35 + (Math.sin(f.phase * 3) + 1) * 0.3;
+
+      ctx.beginPath();
+      ctx.fillStyle = `rgba(235, 242, 255, ${alpha})`;
+      ctx.shadowColor = "rgba(200, 220, 255, 0.8)";
+      ctx.shadowBlur = f.radius * 3;
+      ctx.arc(px, py, f.radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.shadowBlur = 0;
+
+    // shooting stars
+    if (!prefersReducedMotion) {
+      nextShooter--;
+      if (nextShooter <= 0) {
+        spawnShooter();
+        nextShooter = 400 + Math.random() * 700;
+      }
+
+      for (let i = shooters.length - 1; i >= 0; i--) {
+        const s = shooters[i];
+        s.x += s.vx;
+        s.y += s.vy;
+        s.life -= 0.012;
+
+        if (s.life <= 0) {
+          shooters.splice(i, 1);
+          continue;
+        }
+
+        const tailX = s.x - s.vx * 9;
+        const tailY = s.y - s.vy * 9;
+        const grad = ctx.createLinearGradient(s.x, s.y, tailX, tailY);
+        grad.addColorStop(0, `rgba(255, 255, 255, ${s.life})`);
+        grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(s.x, s.y);
+        ctx.lineTo(tailX, tailY);
+        ctx.stroke();
+      }
     }
 
     requestAnimationFrame(animate);
@@ -142,6 +216,141 @@ function initStars() {
   }
 
   animate();
+
+}
+
+// =========================
+// CURSOR GLOW + TRAIL
+// =========================
+
+function initCursorFx() {
+
+  const dot = document.getElementById("cursor");
+  if (!dot) return;
+  if (window.matchMedia("(pointer: coarse)").matches) return;
+
+  let lastTrail = 0;
+
+  document.addEventListener("mousemove", (e) => {
+
+    dot.style.opacity = "1";
+    dot.style.transform =
+      `translate(${e.clientX - 5}px, ${e.clientY - 5}px)`;
+
+    if (prefersReducedMotion) return;
+
+    // throttle trail dots so we don't spam the DOM
+    const now = performance.now();
+    if (now - lastTrail < 45) return;
+    lastTrail = now;
+
+    const t = document.createElement("div");
+    t.className = "trail";
+    t.style.left = e.clientX + "px";
+    t.style.top = e.clientY + "px";
+    document.body.appendChild(t);
+
+    setTimeout(() => t.remove(), 700);
+
+  });
+
+  document.addEventListener("mouseleave", () => {
+    dot.style.opacity = "0";
+  });
+
+}
+
+// =========================
+// ALBUM-ART THEMING
+// Re-tints the whole page to match the current song
+// =========================
+
+const DEFAULT_ACCENT = [169, 199, 255]; // icy blue
+
+function setAccent(rgb) {
+  document.documentElement.style.setProperty(
+    "--accent-rgb",
+    rgb.join(", ")
+  );
+}
+
+// Average the album art's colours, favouring saturated pixels,
+// then brighten so it always reads well on a dark page.
+function accentFromImage(img) {
+
+  try {
+
+    const size = 24;
+    const c = document.createElement("canvas");
+    c.width = size;
+    c.height = size;
+
+    const cx = c.getContext("2d", { willReadFrequently: true });
+    cx.drawImage(img, 0, 0, size, size);
+
+    const data = cx.getImageData(0, 0, size, size).data;
+
+    let r = 0, g = 0, b = 0, total = 0;
+
+    for (let i = 0; i < data.length; i += 4) {
+
+      const pr = data[i], pg = data[i + 1], pb = data[i + 2];
+      const max = Math.max(pr, pg, pb);
+      const min = Math.min(pr, pg, pb);
+      const sat = max === 0 ? 0 : (max - min) / max;
+
+      // ignore near-black / near-white pixels, weight colourful ones
+      if (max < 40 || min > 225) continue;
+
+      const w = 0.2 + sat * 2;
+      r += pr * w;
+      g += pg * w;
+      b += pb * w;
+      total += w;
+
+    }
+
+    if (!total) return DEFAULT_ACCENT;
+
+    r /= total;
+    g /= total;
+    b /= total;
+
+    // lift brightness so the accent is never too dark
+    const peak = Math.max(r, g, b);
+    const boost = peak < 170 ? 170 / peak : 1;
+
+    return [
+      Math.min(255, Math.round(r * boost)),
+      Math.min(255, Math.round(g * boost)),
+      Math.min(255, Math.round(b * boost))
+    ];
+
+  } catch (err) {
+    // canvas is "tainted" if the page is opened from file:// —
+    // works fine once it's hosted (Vercel etc.)
+    return DEFAULT_ACCENT;
+  }
+
+}
+
+function applySongTheme(song) {
+
+  const bg = document.getElementById("bgArt");
+
+  if (bg && song.art) {
+    bg.style.backgroundImage = `url("${song.art}")`;
+  }
+
+  if (!song.art) {
+    setAccent(DEFAULT_ACCENT);
+    return;
+  }
+
+  const img = new Image();
+  img.onload = () => setAccent(accentFromImage(img));
+  img.onerror = () => setAccent(DEFAULT_ACCENT);
+  img.src = song.art;
 
 }
 
@@ -236,6 +445,7 @@ function initIntro() {
   });
 
 }
+
 // =========================
 // NAVIGATION
 // =========================
@@ -262,7 +472,7 @@ function initNavigation() {
         updateStatus(latestDiscordData);
       }
 
-    }, 150);
+    }, 200);
 
   }
 
@@ -364,6 +574,7 @@ function renderTab(tab) {
           class="project-item"
           href="${project.url}"
           target="_blank"
+          rel="noopener noreferrer"
         >
 
           <div class="project-name">
@@ -404,6 +615,7 @@ function renderTab(tab) {
           class="socials-link"
           href="${social.url}"
           target="_blank"
+          rel="noopener noreferrer"
         >
 
           <span>${social.label}</span>
@@ -422,45 +634,63 @@ function renderTab(tab) {
   return "";
 
 }
+
 // =========================
 // LANYARD (Discord Status)
+// Fixed: Lanyard sends a "hello" (op 1) with a heartbeat interval.
+// You have to send a heartbeat (op 3) at that interval or the
+// connection is dropped. Also reconnects automatically if it closes.
 // =========================
 let latestDiscordData = null;
 const DISCORD_ID = "1453556642296627355";
 
 function loadLanyard() {
-  console.log("connecting...");
 
   const ws = new WebSocket("wss://api.lanyard.rest/socket");
-  ws.onopen = () => {
-    ws.send(JSON.stringify({
-      op: 2,
-      d: {
-        subscribe_to_id: DISCORD_ID
-      }
-    }));
-  };
+  let heartbeat = null;
 
   ws.onmessage = (event) => {
+
     const packet = JSON.parse(event.data);
 
-    console.log("PACKET:", packet);
+    // op 1 = hello: start heartbeating, then subscribe
+    if (packet.op === 1) {
 
+      const interval = (packet.d && packet.d.heartbeat_interval) || 30000;
+
+      heartbeat = setInterval(() => {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ op: 3 }));
+        }
+      }, interval);
+
+      ws.send(JSON.stringify({
+        op: 2,
+        d: { subscribe_to_id: DISCORD_ID }
+      }));
+
+      return;
+    }
+
+    // op 0 = event (INIT_STATE / PRESENCE_UPDATE)
     if (packet.op === 0) {
-      console.log("DATA:", packet.d);
-
-      latestDiscordData = packet.d; // Save the latest status
-
+      latestDiscordData = packet.d;
       updateStatus(packet.d);
     }
+
   };
 
   ws.onerror = (e) => console.error("Lanyard error:", e);
-  ws.onclose = () => console.log("Lanyard disconnected");
+
+  ws.onclose = () => {
+    clearInterval(heartbeat);
+    // try again in 5 seconds
+    setTimeout(loadLanyard, 5000);
+  };
+
 }
 
 function updateStatus(data) {
-  console.log(data);
 
   const dot = document.querySelector(".status-dot");
   const statusText = document.getElementById("statusText");
@@ -496,16 +726,12 @@ function updateStatus(data) {
     }
   }
 
-  console.log("Discord:", data);
-  console.log("loaded");
 }
 
 // =========================
 // MUSIC PLAYER
 // =========================
 function initMusicPlayer() {
-
-  console.log("music player loaded");
 
   const music = document.getElementById("bgMusic");
   const play = document.getElementById("playPause");
@@ -517,6 +743,7 @@ function initMusicPlayer() {
   const duration = document.getElementById("duration");
   const songTitle = document.getElementById("songTitle");
   const art = document.querySelector(".music-art");
+  const vinyl = document.getElementById("vinyl");
 
   if (
     !music ||
@@ -533,6 +760,12 @@ function initMusicPlayer() {
   // Default volume
   music.volume = 0.4;
   volume.value = 40;
+
+  // play() returns a promise that can reject if the browser blocks it
+  function safePlay() {
+    const p = music.play();
+    if (p && p.catch) p.catch(() => {});
+  }
 
   function loadSong(index, autoplay) {
 
@@ -553,51 +786,52 @@ function initMusicPlayer() {
       art.src = song.art;
     }
 
+    applySongTheme(song);
+
     progress.value = 0;
     currentTime.textContent = "0:00";
     duration.textContent = "0:00";
 
     if (autoplay) {
-      music.play();
+      safePlay();
     }
 
   }
 
-  // Song does not loop — when it finishes, automatically move on
-  // to the next track in the playlist and keep playing.
+  // Song does not loop — when it finishes, move on to the next one
   music.loop = false;
 
   music.addEventListener("ended", () => {
     loadSong(songIndex + 1, true);
   });
 
-  // Keep the play/pause icon in sync with what the audio is
-  // actually doing (covers the intro screen calling play() directly).
+  // Keep the icon AND the spinning record in sync with the audio
   music.addEventListener("play", () => {
     play.textContent = "⏸";
+    if (vinyl) vinyl.classList.add("playing");
   });
 
   music.addEventListener("pause", () => {
     play.textContent = "▶";
+    if (vinyl) vinyl.classList.remove("playing");
   });
 
   // Play / Pause
   play.onclick = () => {
     if (music.paused) {
-      music.play();
+      safePlay();
     } else {
       music.pause();
     }
   };
 
-  // Back button: restart the current song if we're more than
-  // 3 seconds in, otherwise jump to the previous song.
+  // Back: restart the song if we're past 3s, otherwise previous song
   prev.onclick = () => {
     const wasPlaying = !music.paused;
 
     if (music.currentTime > 3) {
       music.currentTime = 0;
-      if (wasPlaying) music.play();
+      if (wasPlaying) safePlay();
     } else {
       loadSong(songIndex - 1, wasPlaying);
     }
@@ -609,9 +843,6 @@ function initMusicPlayer() {
     loadSong(songIndex + 1, wasPlaying);
   };
 
-  // Show duration once metadata is available. preload="auto" can
-  // finish loading metadata before this listener is attached, so
-  // checking readyState here covers that race.
   function setDuration() {
     if (!isNaN(music.duration)) {
       duration.textContent = formatTime(music.duration);
@@ -625,16 +856,18 @@ function initMusicPlayer() {
 
     currentTime.textContent = formatTime(music.currentTime);
 
-    progress.value =
-      (music.currentTime / music.duration) * 100;
+    if (music.duration) {
+      progress.value = (music.currentTime / music.duration) * 100;
+    }
 
   };
 
   // Seek
   progress.oninput = () => {
 
-    music.currentTime =
-      (progress.value / 100) * music.duration;
+    if (music.duration) {
+      music.currentTime = (progress.value / 100) * music.duration;
+    }
 
   };
 
@@ -645,8 +878,7 @@ function initMusicPlayer() {
 
   };
 
-  // Load the first song (don't autoplay here — the intro
-  // screen click is what starts playback).
+  // Load the first song (no autoplay — the intro click starts it)
   loadSong(0, false);
 
 }
@@ -671,15 +903,17 @@ function formatTime(seconds) {
 
 window.addEventListener("load", () => {
   initStars();
-  initCity();
+  initCursorFx();
+  if (typeof initCity === "function") initCity();
   initLoading();
   initIntro();
   initNavigation();
   initMusicPlayer();
   loadLanyard();
-  initOnekoCat();
+  if (typeof initOnekoCat === "function") initOnekoCat();
 });
 
+// typing/untyping tab title
 const fullTitle = "snows.rest";
 
 let length = 1;
