@@ -30,6 +30,8 @@
     <span>click to enter</span>
   </div>
 
+  <div id="crtOn" aria-hidden="true"></div>
+
   <main id="app">
     <div class="terminal" id="terminal">
 
@@ -47,15 +49,18 @@
 
       <div class="input-row">
         <span class="prompt" id="prompt"></span>
-        <input
-          id="cmdInput"
-          type="text"
-          autocomplete="off"
-          autocapitalize="off"
-          autocorrect="off"
-          spellcheck="false"
-          aria-label="terminal input"
-        >
+        <span class="input-box">
+          <input
+            id="cmdInput"
+            type="text"
+            autocomplete="off"
+            autocapitalize="off"
+            autocorrect="off"
+            spellcheck="false"
+            aria-label="terminal input"
+          >
+          <span class="caret-block" id="caretBlock" aria-hidden="true"></span>
+        </span>
       </div>
 
       <div class="startbar">
@@ -122,8 +127,3 @@
   </div>
 
   <audio id="bgMusic" preload="auto"></audio>
-
-  <script src="oneko.js"></script>
-  <script src="script.js"></script>
-</body>
-</html>
