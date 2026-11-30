@@ -298,66 +298,166 @@ function applySongTheme(song) {
 // LOADING + INTRO
 // =========================
 
-function initLoading() {
+function fmtBytes(bytes) {
 
-  const loading = document.getElementById("loading");
-  const header = document.getElementById("loadingHeader");
-  const list = document.getElementById("loadingList");
-  const intro = document.getElementById("intro");
+  if (bytes == null || isNaN(bytes)) return "-";
+  if (bytes < 1024) return bytes + " B";
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
 
-  if (!loading || !header || !list || !intro) return;
+  return (bytes / 1048576).toFixed(2) + " MB";
 
-  const lines = [
-    "loading background",
-    "loading music",
-    "getting discord",
-    "loading page",
-    "loading images",
-    "almost done"
-  ];
+}
 
-  let index = 0;
+// real size + real duration for one file
+async function probeAsset(asset) {
 
-  function nextLine() {
+  const abs = new URL(asset.url, location.href).href;
+  const entry = performance.getEntriesByName(abs, "resource").pop();
 
-    if (index >= lines.length) {
+  // already fetched by the browser — use its real numbers
+  if (entry && entry.decodedBodySize) {
 
-      header.textContent = "finished!";
+    const status = entry.responseStatus || 200;
 
-      setTimeout(() => {
-        loading.classList.add("out");
-
-        setTimeout(() => {
-          loading.style.display = "none";
-          intro.style.display = "flex";
-        }, 500);
-
-      }, 800);
-
-      return;
-    }
-
-    const line = lines[index];
-
-    header.textContent = line + "...";
-
-    const item = document.createElement("div");
-    item.textContent = "> " + line + "...";
-    list.appendChild(item);
-
-    setTimeout(() => {
-
-      item.textContent = "> " + line + "... done";
-
-      index++;
-
-      nextLine();
-
-    }, 350);
+    return {
+      ok: status < 400,
+      status,
+      ms: Math.max(1, Math.round(entry.responseEnd - entry.startTime)),
+      size: entry.decodedBodySize
+    };
 
   }
 
-  nextLine();
+  const t0 = performance.now();
+
+  try {
+
+    // media: just ask how big it is, don't download it
+    if (asset.kind === "media") {
+
+      const res = await fetch(asset.url, { method: "HEAD", cache: "no-store" });
+
+      return {
+        ok: res.ok,
+        status: res.status,
+        ms: Math.round(performance.now() - t0),
+        size: Number(res.headers.get("content-length")) || 0
+      };
+
+    }
+
+    const res = await fetch(asset.url, { cache: "force-cache" });
+    const blob = await res.blob();
+
+    return {
+      ok: res.ok,
+      status: res.status,
+      ms: Math.max(1, Math.round(performance.now() - t0)),
+      size: blob.size
+    };
+
+  } catch (err) {
+
+    return { ok: false, status: 0, ms: Math.round(performance.now() - t0), size: 0 };
+
+  }
+
+}
+
+async function initLoading() {
+
+  const loading = document.getElementById("loading");
+  const list = document.getElementById("loadingList");
+  const status = document.getElementById("loadingStatus");
+  const intro = document.getElementById("intro");
+
+  if (!loading || !list || !status || !intro) return;
+
+  const startedAt = performance.now();
+
+  const assets = [];
+  const seen = new Set();
+
+  function add(label, url, kind) {
+
+    if (!url || seen.has(url)) return;
+
+    seen.add(url);
+    assets.push({ label, url, kind });
+
+  }
+
+  add("style.css", "style.css", "css");
+  add("script.js", "script.js", "js");
+  add("oneko.js", "oneko.js", "js");
+  add(config.avatar, config.avatar, "img");
+
+  (config.songs || []).forEach(song => add(song.art, song.art, "img"));
+
+  const firstSong = (config.songs || [])[0];
+  if (firstSong) add(firstSong.src, firstSong.src, "media");
+
+  const rows = assets.map(asset => {
+
+    const row = document.createElement("div");
+
+    row.className = "load-row";
+    row.innerHTML =
+      '<span class="lr-time">...</span>' +
+      '<span class="lr-name"></span>' +
+      '<span class="lr-size"></span>' +
+      '<span class="lr-ok"></span>';
+
+    row.querySelector(".lr-name").textContent = asset.label;
+    list.appendChild(row);
+
+    return row;
+
+  });
+
+  let okCount = 0;
+  let skipped = 0;
+  let totalBytes = 0;
+
+  await Promise.all(assets.map(async (asset, i) => {
+
+    const result = await probeAsset(asset);
+    const row = rows[i];
+
+    row.classList.add(result.ok ? "ok" : "miss");
+
+    row.querySelector(".lr-time").textContent = result.ms + " ms";
+    row.querySelector(".lr-size").textContent = result.ok ? fmtBytes(result.size) : "-";
+    row.querySelector(".lr-ok").textContent = result.ok ? "ok" : (result.status || "err");
+
+    if (result.ok) {
+      okCount++;
+      totalBytes += result.size;
+    } else {
+      skipped++;
+    }
+
+    status.textContent =
+      `[ ${okCount}/${assets.length} ] ${asset.label}` + (result.ok ? "" : "  (skipped)");
+
+  }));
+
+  const elapsed = Math.round(performance.now() - startedAt);
+
+  status.textContent =
+    `${okCount} file${okCount === 1 ? "" : "s"} loaded · ${fmtBytes(totalBytes)} · ${elapsed} ms` +
+    (skipped ? ` · ${skipped} skipped` : "");
+
+  // keep it on screen long enough to read
+  const wait = Math.max(0, 650 - (performance.now() - startedAt));
+  if (wait) await new Promise(resolve => setTimeout(resolve, wait));
+
+  loading.classList.add("out");
+
+  setTimeout(() => {
+    loading.style.display = "none";
+    intro.style.display = "flex";
+  }, 500);
 
 }
 
