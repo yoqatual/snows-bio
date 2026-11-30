@@ -1083,7 +1083,6 @@ const terminal = (function () {
 window.addEventListener("load", () => {
   initStars();
   initCursorFx();
-  if (typeof initCity === "function") initCity();
   initLoading();
   initIntro();
   initMusicPlayer();
