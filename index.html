@@ -46,3 +46,84 @@
       <div class="output" id="output" aria-live="polite"></div>
 
       <div class="input-row">
+        <span class="prompt" id="prompt"></span>
+        <input
+          id="cmdInput"
+          type="text"
+          autocomplete="off"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+          aria-label="terminal input"
+        >
+      </div>
+
+      <div class="startbar">
+        <button class="start-btn" id="startBtn" aria-haspopup="true" aria-expanded="false" aria-controls="startMenu">
+          <span class="start-logo">⊞</span> start
+        </button>
+        <div class="chips">
+          <button class="chip" data-cmd="home">home</button>
+          <button class="chip" data-cmd="about">about</button>
+          <button class="chip" data-cmd="projects">projects</button>
+          <button class="chip" data-cmd="socials">socials</button>
+          <button class="chip" data-cmd="music">music</button>
+          <button class="chip" data-cmd="dir">dir</button>
+          <button class="chip" data-cmd="help">help</button>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <button id="minimizeBar" class="minimize-bar" hidden>
+    <span class="mb-icon">▣</span>
+    <span class="mb-text">Command Prompt</span>
+    <span class="mb-sub">click to restore</span>
+  </button>
+
+  <div id="startMenu" class="start-menu" role="menu" aria-label="start menu">
+    <div class="start-head">
+      <img class="start-avatar" src="cat.png" alt="">
+      <div class="start-user">
+        <span class="start-name">snow</span>
+        <span class="start-handle">snows.rest</span>
+      </div>
+    </div>
+
+    <div class="start-items">
+      <button role="menuitem" data-cmd="home"><span class="si-icon">⌂</span>home</button>
+      <button role="menuitem" data-cmd="about"><span class="si-icon">i</span>about</button>
+      <button role="menuitem" data-cmd="projects"><span class="si-icon">&lt;/&gt;</span>projects</button>
+      <button role="menuitem" data-cmd="socials"><span class="si-icon">@</span>socials</button>
+      <button role="menuitem" data-cmd="music"><span class="si-icon">♪</span>music</button>
+      <button role="menuitem" data-cmd="dir"><span class="si-icon">▤</span>dir</button>
+      <button role="menuitem" data-cmd="help"><span class="si-icon">?</span>help</button>
+    </div>
+
+    <div class="start-foot">
+      <button data-action="fullscreen">⛶ fullscreen</button>
+      <button data-action="shutdown">⏻ shut down</button>
+    </div>
+  </div>
+
+  <div id="shutdown" class="screen-overlay" role="dialog" aria-label="shut down">
+    <div class="shutdown-spinner"><span></span><span></span><span></span></div>
+    <div id="shutdownText">Shutting down...</div>
+    <div id="shutdownHint">click anywhere to boot up</div>
+  </div>
+
+  <div id="bsod" class="screen-overlay bsod" role="alertdialog" aria-label="system error">
+    <div class="sad">:(</div>
+    <div class="bsod-main">Your PC ran into a problem and needs to restart. We're just collecting some error info, and then we'll restart for you.</div>
+    <div class="bsod-progress" id="bsodProgress">0% complete</div>
+    <div class="bsod-code">For more information, visit https://snows.rest<br>Stop code: SNOW_OVERFLOW</div>
+    <div class="bsod-hint" id="bsodHint">&nbsp;</div>
+  </div>
+
+  <audio id="bgMusic" preload="auto"></audio>
+
+  <script src="oneko.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
