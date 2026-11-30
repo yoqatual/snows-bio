@@ -15,7 +15,6 @@
   <!-- background layers -->
   <div id="bgArt"></div>
   <canvas id="stars"></canvas>
-  <canvas id="city"></canvas>
   <div class="grain"></div>
   <div class="vignette"></div>
   <div id="cursor"></div>
@@ -35,7 +34,11 @@
     <div class="terminal" id="terminal">
 
       <div class="titlebar">
-        <span class="tb-dots"><i></i><i></i><i></i></span>
+        <span class="tb-dots">
+          <i class="tb-min" title="minimize"></i>
+          <i class="tb-max" title="maximize"></i>
+          <i class="tb-close" title="close"></i>
+        </span>
         <span class="tb-title">snow@snows.rest</span>
         <button class="now-playing" id="nowPlaying" title="play / pause">♪ nothing playing</button>
       </div>
@@ -69,7 +72,6 @@
 
   <audio id="bgMusic" preload="auto"></audio>
 
-  <script src="city.js"></script>
   <script src="oneko.js"></script>
   <script src="script.js"></script>
 </body>
