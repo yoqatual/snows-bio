@@ -432,6 +432,9 @@ function initIntro() {
 
     app.classList.add("visible");
 
+    playCrtOn();
+    wallpaper.start();
+
     if (music) {
       music.volume = 0.4;
       music.play().catch(() => {});
@@ -448,6 +451,111 @@ function initIntro() {
   });
 
 }
+
+// CRT power-on: black screen → bright line → full white → reveal
+function playCrtOn() {
+
+  const el = document.getElementById("crtOn");
+  if (!el || prefersReducedMotion) return;
+
+  el.classList.add("play");
+
+  el.addEventListener("animationend", function done() {
+    el.classList.remove("play");
+    el.style.display = "none";
+  }, { once: true });
+
+}
+
+// =========================
+// MUSIC-REACTIVE WALLPAPER
+// feeds --beat (0..1) to the CSS from the actual song
+// =========================
+
+const wallpaper = (function () {
+
+  const root = document.documentElement;
+
+  let ctx = null;
+  let analyser = null;
+  let bins = null;
+  let beat = 0;
+  let started = false;
+  let raf = null;
+
+  function start() {
+
+    if (started) return;
+    started = true;
+
+    if (prefersReducedMotion) return;
+
+    const music = document.getElementById("bgMusic");
+    const AC = window.AudioContext || window.webkitAudioContext;
+
+    if (!music || !AC) return;
+
+    try {
+
+      ctx = new AC();
+
+      // routing the element through the graph keeps it audible
+      const source = ctx.createMediaElementSource(music);
+
+      analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.78;
+
+      bins = new Uint8Array(analyser.frequencyBinCount);
+
+      source.connect(analyser);
+      analyser.connect(ctx.destination);
+
+    } catch (err) {
+      ctx = null;
+      analyser = null;
+      return;
+    }
+
+    if (ctx.state === "suspended") ctx.resume().catch(() => {});
+
+    raf = requestAnimationFrame(tick);
+
+  }
+
+  function tick() {
+
+    if (!analyser) return;
+
+    analyser.getByteFrequencyData(bins);
+
+    // average the low end — that's the part you feel
+    const n = Math.min(12, bins.length);
+    let sum = 0;
+    for (let i = 1; i < n; i++) sum += bins[i];
+
+    const raw = sum / (n - 1) / 255;
+    const target = Math.min(1, Math.pow(raw, 1.35) * 1.2);
+
+    // jump up fast, fall down slow
+    beat += (target - beat) * (target > beat ? 0.5 : 0.1);
+
+    root.style.setProperty("--beat", beat.toFixed(3));
+
+    raf = requestAnimationFrame(tick);
+
+  }
+
+  function stop() {
+    if (raf) cancelAnimationFrame(raf);
+    raf = null;
+    beat = 0;
+    root.style.setProperty("--beat", "0");
+  }
+
+  return { start, stop };
+
+})();
 
 // =========================
 // LANYARD (Discord status)
@@ -837,6 +945,90 @@ function initStartMenu() {
       toggle();
     }
   });
+
+}
+
+// =========================
+// BLOCK CURSOR
+// a real blinking terminal caret that follows the text
+// =========================
+
+function initCaretBlock() {
+
+  const input = document.getElementById("cmdInput");
+  const block = document.getElementById("caretBlock");
+  if (!input || !block) return;
+
+  // phones/tablets keep the normal caret
+  if (window.matchMedia("(pointer: coarse)").matches) return;
+
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+
+  let typeTimer = null;
+
+  function measure(text) {
+    const cs = getComputedStyle(input);
+    ctx.font = cs.font || `${cs.fontSize} ${cs.fontFamily}`;
+    return ctx.measureText(text).width;
+  }
+
+  function place() {
+
+    const pos = input.selectionStart == null
+      ? input.value.length
+      : input.selectionStart;
+
+    const cs = getComputedStyle(input);
+    const pad = parseFloat(cs.paddingLeft) || 0;
+
+    const x = pad + measure(input.value.slice(0, pos)) - input.scrollLeft;
+
+    block.style.left = x + "px";
+    block.style.width = Math.max(4, Math.round(measure("M"))) + "px";
+
+  }
+
+  function show() {
+    block.classList.add("on");
+    place();
+  }
+
+  function hide() {
+    block.classList.remove("on");
+  }
+
+  function typing() {
+
+    block.classList.add("typing");
+    place();
+
+    clearTimeout(typeTimer);
+    typeTimer = setTimeout(() => {
+      block.classList.remove("typing");
+    }, 450);
+
+  }
+
+  input.addEventListener("focus", show);
+  input.addEventListener("blur", hide);
+  input.addEventListener("click", place);
+  input.addEventListener("input", typing);
+  input.addEventListener("keydown", typing);
+  input.addEventListener("keyup", place);
+  input.addEventListener("scroll", place);
+
+  document.addEventListener("selectionchange", () => {
+    if (document.activeElement === input) place();
+  });
+
+  window.addEventListener("resize", () => {
+    if (document.activeElement === input) place();
+  });
+
+  document.body.classList.add("block-caret");
+
+  if (document.activeElement === input) show();
 
 }
 
@@ -1424,6 +1616,7 @@ window.addEventListener("load", () => {
   initIntro();
   initMusicPlayer();
   initStartMenu();
+  initCaretBlock();
   loadLanyard();
   if (typeof initOnekoCat === "function") initOnekoCat();
 });
