@@ -45,6 +45,24 @@ const config = {
       artist: "mthu",
       src: "its like im not even here.mp3",
       art: "mthu.png"
+    },
+    {
+      title: "Need 2",
+      artist: "Pinegrove",
+      src: "Pinegrove Need 2 official lyric video.m4a",
+      art: "need2.jpg"
+    },
+    {
+      title: "strangers",
+      artist: "i wanna be a jack-o-lantern",
+      src: "strangers i wanna be a jack o lantern remix.mp4",
+      art: "strangers.png"
+    },
+    {
+      title: "hold me in your arms",
+      artist: "Blood Nose",
+      src: "Blood Nose hold me in your arms.mp4",
+      art: "holdmeinyourarms.jpg"
     }
   ],
 
@@ -334,8 +352,8 @@ function applySongTheme(song) {
 
   const bg = document.getElementById("bgArt");
 
-  if (bg && song.art) {
-    bg.style.backgroundImage = `url("${song.art}")`;
+  if (bg) {
+    bg.style.backgroundImage = song.art ? `url("${song.art}")` : "";
   }
 
   if (!song.art) {
@@ -975,6 +993,8 @@ function initCaretBlock() {
 
   function place() {
 
+    block.classList.toggle("on", document.activeElement === input);
+
     const pos = input.selectionStart == null
       ? input.value.length
       : input.selectionStart;
@@ -1213,7 +1233,7 @@ const terminal = (function () {
       return;
     }
 
-    if (/\.mp3$/i.test(name)) {
+    if (/\.(mp3|m4a|mp4|wav|ogg)$/i.test(name)) {
       print([`<span class="muted">can't open ${esc(file.name)} from here — use</span> <span class="accent">play &lt;n&gt;</span>`]);
       return;
     }
@@ -1303,16 +1323,18 @@ const terminal = (function () {
 
     const current = player.songs[player.index];
 
-    const lines = [
-      `<span class="heading"># music</span>`,
-      `<img class="music-art-line" src="${esc(current.art)}" alt="">`
-    ];
+    const lines = [`<span class="heading"># music</span>`];
+
+    if (current.art) {
+      lines.push(`<img class="music-art-line" src="${esc(current.art)}" alt="">`);
+    }
 
     player.songs.forEach((s, i) => {
 
       const here = i === player.index;
       const marker = here ? (player.playing ? "▶" : "⏸") : " ";
-      const text = `${marker} ${String(i + 1).padStart(2, " ")}. ${esc(s.title)} <span class="muted">— ${esc(s.artist)}</span>`;
+      const artist = s.artist ? ` <span class="muted">— ${esc(s.artist)}</span>` : "";
+      const text = `${marker} ${String(i + 1).padStart(2, " ")}. ${esc(s.title)}${artist}`;
 
       lines.push(here ? `<span class="now-row">${text}</span>` : text);
 
@@ -1363,7 +1385,8 @@ const terminal = (function () {
 
   function musicNow(prefix) {
     const s = player.songs[player.index];
-    return `<span class="now-row">${prefix} ${esc(s.title)}</span> <span class="muted">— ${esc(s.artist)}</span>`;
+    const artist = s.artist ? ` <span class="muted">— ${esc(s.artist)}</span>` : "";
+    return `<span class="now-row">${prefix} ${esc(s.title)}</span>${artist}`;
   }
 
   function needPlayer() {
