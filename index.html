@@ -35,44 +35,14 @@
 
       <div class="titlebar">
         <span class="tb-dots">
-          <i class="tb-min" title="minimize"></i>
-          <i class="tb-max" title="maximize"></i>
-          <i class="tb-close" title="close"></i>
+          <button class="tb-btn tb-min" id="btnMin" title="minimize" aria-label="minimize"></button>
+          <button class="tb-btn tb-max" id="btnMax" title="fullscreen" aria-label="toggle fullscreen"></button>
+          <button class="tb-btn tb-close" id="btnClose" title="close" aria-label="shut down"></button>
         </span>
-        <span class="tb-title">snow@snows.rest</span>
+        <span class="tb-title">Command Prompt</span>
         <button class="now-playing" id="nowPlaying" title="play / pause">♪ nothing playing</button>
       </div>
 
       <div class="output" id="output" aria-live="polite"></div>
 
       <div class="input-row">
-        <span class="prompt" id="prompt"></span>
-        <input
-          id="cmdInput"
-          type="text"
-          autocomplete="off"
-          autocapitalize="off"
-          autocorrect="off"
-          spellcheck="false"
-          aria-label="terminal input"
-        >
-      </div>
-
-      <div class="chips">
-        <button class="chip" data-cmd="home">home</button>
-        <button class="chip" data-cmd="about">about</button>
-        <button class="chip" data-cmd="projects">projects</button>
-        <button class="chip" data-cmd="socials">socials</button>
-        <button class="chip" data-cmd="music">music</button>
-        <button class="chip" data-cmd="help">help</button>
-      </div>
-
-    </div>
-  </main>
-
-  <audio id="bgMusic" preload="auto"></audio>
-
-  <script src="oneko.js"></script>
-  <script src="script.js"></script>
-</body>
-</html>
