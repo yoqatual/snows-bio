@@ -32,42 +32,40 @@
   </div>
 
   <main id="app">
-    <div class="card">
-      <nav class="nav">
-        <div class="nav-tabs">
-          <button class="nav-tab active" data-tab="home">Home</button>
-          <button class="nav-tab" data-tab="about">About</button>
-          <button class="nav-tab" data-tab="projects">Projects</button>
-          <button class="nav-tab" data-tab="socials">Socials</button>
-        </div>
-      </nav>
-      <section class="content" id="content"></section>
+    <div class="terminal" id="terminal">
+
+      <div class="titlebar">
+        <span class="tb-dots"><i></i><i></i><i></i></span>
+        <span class="tb-title">snow@snows.rest</span>
+        <button class="now-playing" id="nowPlaying" title="play / pause">♪ nothing playing</button>
+      </div>
+
+      <div class="output" id="output" aria-live="polite"></div>
+
+      <div class="input-row">
+        <span class="prompt" id="prompt"></span>
+        <input
+          id="cmdInput"
+          type="text"
+          autocomplete="off"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+          aria-label="terminal input"
+        >
+      </div>
+
+      <div class="chips">
+        <button class="chip" data-cmd="home">home</button>
+        <button class="chip" data-cmd="about">about</button>
+        <button class="chip" data-cmd="projects">projects</button>
+        <button class="chip" data-cmd="socials">socials</button>
+        <button class="chip" data-cmd="music">music</button>
+        <button class="chip" data-cmd="help">help</button>
+      </div>
+
     </div>
   </main>
-
-  <div class="music-widget">
-    <div class="vinyl" id="vinyl">
-      <img class="music-art" src="cat.png" alt="Album art">
-    </div>
-    <div class="music-title" id="songTitle"></div>
-    <div class="music-buttons">
-      <button id="prevBtn" aria-label="Previous song">⏮</button>
-      <button id="playPause" aria-label="Play or pause">▶</button>
-      <button id="nextBtn" aria-label="Next song">⏭</button>
-    </div>
-    <div class="progress-container">
-      <input type="range" id="progress" min="0" max="100" value="0" aria-label="Song progress">
-    </div>
-    <div class="music-time">
-      <span id="currentTime">0:00</span>
-      <span>/</span>
-      <span id="duration">0:00</span>
-    </div>
-    <div class="volume-container">
-      <span>🔊</span>
-      <input type="range" id="volume" min="0" max="100" value="40" aria-label="Volume">
-    </div>
-  </div>
 
   <audio id="bgMusic" preload="auto"></audio>
 
