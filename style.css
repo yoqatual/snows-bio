@@ -5,16 +5,16 @@
 }
 
 :root {
-  --bg: #05060b;
-  --text: #e4e7f5;
-  --muted: #8b90a8;
-  --dimmer: #5a5f78;
+  --bg: #070707;
+  --text: #e8e8e8;
+  --muted: #909090;
+  --dimmer: #5e5e5e;
   --green: #57f287;
   --yellow: #faa81a;
   --red: #ed4245;
 
-  /* script.js changes --accent-rgb for every song */
-  --accent-rgb: 169, 199, 255;
+  /* fixed monochrome accent — every song uses the same color */
+  --accent-rgb: 214, 214, 214;
   --accent: rgb(var(--accent-rgb));
 
   --mono: 'Space Mono', monospace;
@@ -49,7 +49,7 @@ body::before {
   pointer-events: none;
   background-size: cover;
   background-position: center;
-  filter: blur(70px) saturate(calc(1.3 + var(--beat, 0) * 0.5)) brightness(calc(1 + var(--beat, 0) * 0.35));
+  filter: grayscale(1) blur(70px) brightness(calc(1 + var(--beat, 0) * 0.35));
   opacity: calc(0.16 + var(--beat, 0) * 0.26);
   transform: scale(calc(1 + var(--beat, 0) * 0.04));
 }
@@ -411,7 +411,7 @@ body.block-caret #cmdInput {
   gap: 6px;
   background: transparent;
   color: var(--muted);
-  border: 1px solid #2c2f3d;
+  border: 1px solid #303030;
   border-radius: 0;
   font-family: inherit;
   font-size: 11px;
@@ -732,6 +732,7 @@ a:focus-visible {
   border: 1px solid #333;
   display: block;
   margin: 4px 0;
+  filter: grayscale(1);
 }
 
 .now-row { color: var(--accent); }
