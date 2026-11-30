@@ -1043,4 +1043,408 @@ const terminal = (function () {
            <span class="muted">${esc(config.handle)} · ${esc(config.role)}</span>
          </div>
        </div>`,
-      `<span class="dot discord-dot offline"></
+      `<span class="dot discord-dot offline"></span><span class="discord-status">offline</span> <span class="muted discord-activity"></span>`,
+      "",
+      `<span class="muted">type</span> <span class="accent">help</span> <span class="muted">to see everything you can do · windows key opens start</span>`
+    ]);
+
+    if (latestDiscordData) updateStatus(latestDiscordData);
+
+  }
+
+  function doAbout() {
+
+    cwd = "home";
+
+    print([
+      `<span class="heading"># about</span>`,
+      ...config.bio.map(line => `<span class="muted">&gt;</span> ${esc(line.trim())}`)
+    ]);
+
+  }
+
+  function doProjects() {
+
+    cwd = "projects";
+
+    const lines = [`<span class="heading"># projects</span>`];
+
+    config.projects.forEach((p, i) => {
+
+      lines.push(
+        `<span class="muted">[${i + 1}]</span> <a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.name)}</a> <span class="muted">— ${esc(p.description)}</span>`
+      );
+
+      lines.push(
+        `    <span class="muted">${p.tags.map(esc).join("  ")}</span>`
+      );
+
+    });
+
+    print(lines);
+
+  }
+
+  function doSocials() {
+
+    cwd = "home";
+
+    const width = Math.max(...config.socials.map(s => s.label.length)) + 2;
+
+    print([
+      `<span class="heading"># socials</span>`,
+      ...config.socials.map(s =>
+        `${esc(s.label.padEnd(width))}<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.handle)}</a>`
+      )
+    ]);
+
+  }
+
+  function doMusic() {
+
+    cwd = "music";
+
+    if (!player) {
+      print([`<span class="err">player not ready yet</span>`]);
+      return;
+    }
+
+    const current = player.songs[player.index];
+
+    const lines = [
+      `<span class="heading"># music</span>`,
+      `<img class="music-art-line" src="${esc(current.art)}" alt="">`
+    ];
+
+    player.songs.forEach((s, i) => {
+
+      const here = i === player.index;
+      const marker = here ? (player.playing ? "▶" : "⏸") : " ";
+      const text = `${marker} ${String(i + 1).padStart(2, " ")}. ${esc(s.title)} <span class="muted">— ${esc(s.artist)}</span>`;
+
+      lines.push(here ? `<span class="now-row">${text}</span>` : text);
+
+    });
+
+    lines.push("");
+    lines.push(
+      `<span class="muted">play [n] · pause · next · prev · volume &lt;0-100&gt; · dir shows the files   (volume: ${player.volume})</span>`
+    );
+
+    print(lines);
+
+  }
+
+  function doHelp() {
+
+    cwd = "home";
+
+    const rows = [
+      ["home", "who i am"],
+      ["about", "a bit about me"],
+      ["projects", "things i've made"],
+      ["socials", "where to find me"],
+      ["music", "playlist + player"],
+      ["dir", "list files here (ls works too)"],
+      ["cd <folder>", "music / projects / .."],
+      ["type <file>", "open about.txt, help.txt, socials.lnk"],
+      ["play [n]", "play / resume (or song number n)"],
+      ["pause", "pause the music"],
+      ["next / prev", "skip songs"],
+      ["volume <0-100>", "set the volume"],
+      ["cls", "clear the screen"],
+      ["bsod", "do not run this"]
+    ];
+
+    print([
+      `<span class="heading"># commands</span>`,
+      ...rows.map(([cmd, desc]) =>
+        `<span class="accent">${esc(cmd.padEnd(18))}</span><span class="muted">${esc(desc)}</span>`
+      ),
+      "",
+      `<span class="muted">tip: windows key opens start · tab autocompletes · ↑ ↓ brings back old commands</span>`
+    ]);
+
+  }
+
+  // ---------- music commands ----------
+
+  function musicNow(prefix) {
+    const s = player.songs[player.index];
+    return `<span class="now-row">${prefix} ${esc(s.title)}</span> <span class="muted">— ${esc(s.artist)}</span>`;
+  }
+
+  function needPlayer() {
+    if (player) return true;
+    print([`<span class="err">player not ready yet</span>`]);
+    return false;
+  }
+
+  function doPlay(arg) {
+
+    if (!needPlayer()) return;
+
+    if (arg) {
+
+      const n = parseInt(arg, 10);
+
+      if (isNaN(n) || n < 1 || n > player.songs.length) {
+        print([`<span class="err">no song ${esc(arg)}</span> <span class="muted">— pick 1-${player.songs.length}, or type music</span>`]);
+        return;
+      }
+
+      player.playIndex(n - 1);
+
+    } else {
+      player.resume();
+    }
+
+    print([musicNow("▶ now playing:")]);
+
+  }
+
+  function doPause() {
+    if (!needPlayer()) return;
+    player.pause();
+    print([`<span class="muted">⏸ paused</span>`]);
+  }
+
+  function doSkip(dir) {
+    if (!needPlayer()) return;
+    if (dir > 0) player.next(); else player.prev();
+    print([musicNow("▶ now playing:")]);
+  }
+
+  function doVolume(arg) {
+
+    if (!needPlayer()) return;
+
+    if (arg === undefined || arg === "") {
+      print([`<span class="muted">volume is ${player.volume}</span>`]);
+      return;
+    }
+
+    const v = parseInt(arg, 10);
+
+    if (isNaN(v) || v < 0 || v > 100) {
+      print([`<span class="err">volume must be 0-100</span>`]);
+      return;
+    }
+
+    player.setVolume(v);
+    print([`<span class="muted">volume set to ${v}</span>`]);
+
+  }
+
+  // ---------- running a command ----------
+
+  function echo(raw) {
+    const div = document.createElement("div");
+    div.className = "line";
+    div.innerHTML = promptHTML(FS[cwd].path) + esc(raw);
+    output.appendChild(div);
+  }
+
+  function run(raw) {
+
+    const text = raw.trim();
+
+    echo(text);
+
+    if (!text) {
+      setPrompt();
+      scrollDown();
+      return;
+    }
+
+    // keep history (skip consecutive duplicates)
+    if (history[history.length - 1] !== text) history.push(text);
+    historyPos = history.length;
+
+    const parts = text.toLowerCase().split(/\s+/);
+    const cmd = parts[0];
+    const arg = parts[1];
+
+    switch (cmd) {
+
+      case "home":     doHome(); break;
+      case "about":    doAbout(); break;
+      case "projects": doProjects(); break;
+      case "socials":  doSocials(); break;
+      case "music":    doMusic(); break;
+      case "help":     doHelp(); break;
+
+      case "dir":
+      case "ls":       doDir(); break;
+      case "cd":       doCd(arg); break;
+      case "type":     doType(arg); break;
+
+      case "play":     doPlay(arg); break;
+      case "pause":    doPause(); break;
+      case "next":     doSkip(1); break;
+      case "prev":
+      case "back":     doSkip(-1); break;
+      case "volume":
+      case "vol":      doVolume(arg); break;
+
+      case "cls":
+      case "clear":
+        output.innerHTML = "";
+        break;
+
+      case "bsod":
+        winUI.bsod();
+        break;
+
+      default:
+        print([
+          `<span class="err">'${esc(parts[0])}' is not recognized as an internal or external command.</span> <span class="muted">— type</span> <span class="accent">help</span>`
+        ]);
+
+    }
+
+    setPrompt();
+    scrollDown();
+
+  }
+
+  // ---------- tab completion ----------
+
+  function autocomplete() {
+
+    const value = input.value.toLowerCase();
+    if (!value || value.includes(" ")) return;
+
+    const matches = COMMANDS.filter(c => c.startsWith(value));
+
+    if (matches.length === 1) {
+      input.value = matches[0] + " ";
+    } else if (matches.length > 1) {
+
+      // fill in the longest shared start, and list the options
+      let common = matches[0];
+      for (const m of matches) {
+        while (!m.startsWith(common)) common = common.slice(0, -1);
+      }
+      input.value = common;
+
+      echo(input.value);
+      print([matches.map(m => `<span class="accent">${m}</span>`).join("   ")]);
+
+    }
+
+  }
+
+  // ---------- events ----------
+
+  input.addEventListener("keydown", (e) => {
+
+    if (e.key === "Enter") {
+      const value = input.value;
+      input.value = "";
+      run(value);
+      return;
+    }
+
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (historyPos > 0) {
+        historyPos--;
+        input.value = history[historyPos];
+      }
+      return;
+    }
+
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (historyPos < history.length - 1) {
+        historyPos++;
+        input.value = history[historyPos];
+      } else {
+        historyPos = history.length;
+        input.value = "";
+      }
+      return;
+    }
+
+    if (e.key === "Tab") {
+      e.preventDefault();
+      autocomplete();
+      return;
+    }
+
+    // ctrl+l clears, like a real terminal
+    if (e.key.toLowerCase() === "l" && e.ctrlKey) {
+      e.preventDefault();
+      output.innerHTML = "";
+    }
+
+  });
+
+  // clicking anywhere in the window focuses the input
+  // (unless you're selecting text or clicking a link)
+  box.addEventListener("click", (e) => {
+
+    if (e.target.closest("a, button")) return;
+    if (window.getSelection().toString()) return;
+
+    input.focus();
+
+  });
+
+  // quick-tap command buttons
+  document.querySelectorAll(".chip").forEach(chip => {
+
+    chip.addEventListener("click", () => {
+
+      run(chip.dataset.cmd);
+
+      if (!window.matchMedia("(pointer: coarse)").matches) {
+        input.focus();
+      }
+
+    });
+
+  });
+
+  setPrompt();
+
+  return { run: run };
+
+})();
+
+// =========================
+// START EVERYTHING
+// =========================
+
+window.addEventListener("load", () => {
+  initStars();
+  initCursorFx();
+  initLoading();
+  initIntro();
+  initMusicPlayer();
+  initStartMenu();
+  loadLanyard();
+  if (typeof initOnekoCat === "function") initOnekoCat();
+});
+
+// typing/untyping tab title
+const fullTitle = "snows.rest";
+
+let length = 1;
+let direction = 1;
+
+setInterval(() => {
+  document.title = fullTitle.slice(0, length);
+
+  length += direction;
+
+  if (length > fullTitle.length) {
+    length = fullTitle.length - 1;
+    direction = -1;
+  } else if (length < 1) {
+    length = 2;
+    direction = 1;
+  }
+
+}, 120);
