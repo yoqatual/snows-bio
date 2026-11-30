@@ -11,6 +11,24 @@ const config = {
 
   songs: [
     {
+      title: "Need 2",
+      artist: "Pinegrove",
+      src: "Pinegrove Need 2 official lyric video.m4a",
+      art: "need2.jpg"
+    },
+    {
+      title: "strangers",
+      artist: "i wanna be a jack-o-lantern",
+      src: "strangers i wanna be a jack o lantern remix.mp4",
+      art: "strangers.png"
+    },
+    {
+      title: "hold me in your arms",
+      artist: "Blood Nose",
+      src: "Blood Nose hold me in your arms.mp4",
+      art: "holdmeinyourarms.jpg"
+    },
+    {
       title: "this one is for u <3",
       artist: "KETENSHI",
       src: "this one is for u.mp3",
@@ -45,24 +63,6 @@ const config = {
       artist: "mthu",
       src: "its like im not even here.mp3",
       art: "mthu.png"
-    },
-    {
-      title: "Need 2",
-      artist: "Pinegrove",
-      src: "Pinegrove Need 2 official lyric video.m4a",
-      art: "need2.jpg"
-    },
-    {
-      title: "strangers",
-      artist: "i wanna be a jack-o-lantern",
-      src: "strangers i wanna be a jack o lantern remix.mp4",
-      art: "strangers.png"
-    },
-    {
-      title: "hold me in your arms",
-      artist: "Blood Nose",
-      src: "Blood Nose hold me in your arms.mp4",
-      art: "holdmeinyourarms.jpg"
     }
   ],
 
@@ -281,72 +281,8 @@ function initCursorFx() {
 }
 
 // =========================
-// ALBUM-ART THEMING
+// SONG THEME
 // =========================
-
-const DEFAULT_ACCENT = [169, 199, 255];
-
-function setAccent(rgb) {
-  document.documentElement.style.setProperty(
-    "--accent-rgb",
-    rgb.join(", ")
-  );
-}
-
-function accentFromImage(img) {
-
-  try {
-
-    const size = 24;
-    const c = document.createElement("canvas");
-    c.width = size;
-    c.height = size;
-
-    const cx = c.getContext("2d", { willReadFrequently: true });
-    cx.drawImage(img, 0, 0, size, size);
-
-    const data = cx.getImageData(0, 0, size, size).data;
-
-    let r = 0, g = 0, b = 0, total = 0;
-
-    for (let i = 0; i < data.length; i += 4) {
-
-      const pr = data[i], pg = data[i + 1], pb = data[i + 2];
-      const max = Math.max(pr, pg, pb);
-      const min = Math.min(pr, pg, pb);
-      const sat = max === 0 ? 0 : (max - min) / max;
-
-      if (max < 40 || min > 225) continue;
-
-      const w = 0.2 + sat * 2;
-      r += pr * w;
-      g += pg * w;
-      b += pb * w;
-      total += w;
-
-    }
-
-    if (!total) return DEFAULT_ACCENT;
-
-    r /= total;
-    g /= total;
-    b /= total;
-
-    const peak = Math.max(r, g, b);
-    const boost = peak < 170 ? 170 / peak : 1;
-
-    return [
-      Math.min(255, Math.round(r * boost)),
-      Math.min(255, Math.round(g * boost)),
-      Math.min(255, Math.round(b * boost))
-    ];
-
-  } catch (err) {
-    // canvas is "tainted" when opened from file:// — fine once hosted
-    return DEFAULT_ACCENT;
-  }
-
-}
 
 function applySongTheme(song) {
 
@@ -355,16 +291,6 @@ function applySongTheme(song) {
   if (bg) {
     bg.style.backgroundImage = song.art ? `url("${song.art}")` : "";
   }
-
-  if (!song.art) {
-    setAccent(DEFAULT_ACCENT);
-    return;
-  }
-
-  const img = new Image();
-  img.onload = () => setAccent(accentFromImage(img));
-  img.onerror = () => setAccent(DEFAULT_ACCENT);
-  img.src = song.art;
 
 }
 
