@@ -637,6 +637,210 @@ function initMusicPlayer() {
 }
 
 // =========================
+// WINDOW CONTROLS + SHUTDOWN / BSOD
+// =========================
+
+const winUI = (function () {
+
+  const app = document.getElementById("app");
+  const minBtn = document.getElementById("btnMin");
+  const maxBtn = document.getElementById("btnMax");
+  const closeBtn = document.getElementById("btnClose");
+  const minBar = document.getElementById("minimizeBar");
+
+  const shutdownEl = document.getElementById("shutdown");
+  const shutdownText = document.getElementById("shutdownText");
+  const shutdownHint = document.getElementById("shutdownHint");
+
+  const bsodEl = document.getElementById("bsod");
+  const bsodProgress = document.getElementById("bsodProgress");
+  const bsodHint = document.getElementById("bsodHint");
+
+  let busy = false;
+  let reloadTimer = null;
+  let progressTimer = null;
+
+  function pauseAudio() {
+    const music = document.getElementById("bgMusic");
+    if (music && !music.paused) music.pause();
+  }
+
+  function minimize() {
+    if (!app) return;
+    app.classList.add("minimized");
+    if (minBar) minBar.hidden = false;
+  }
+
+  function restore() {
+    if (!app) return;
+    app.classList.remove("minimized");
+    if (minBar) minBar.hidden = true;
+  }
+
+  function toggleFullscreen() {
+    if (document.fullscreenElement) {
+      if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    } else {
+      const el = document.documentElement;
+      if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+    }
+  }
+
+  function reloadSoon(ms) {
+    clearTimeout(reloadTimer);
+    reloadTimer = setTimeout(() => location.reload(), ms);
+  }
+
+  function shutdown() {
+    if (busy) return;
+    busy = true;
+
+    pauseAudio();
+
+    if (shutdownEl) shutdownEl.classList.add("open");
+    if (shutdownText) shutdownText.textContent = "Shutting down...";
+    if (shutdownHint) shutdownHint.classList.remove("show");
+
+    setTimeout(() => {
+      if (!shutdownEl || !shutdownEl.classList.contains("open")) return;
+      if (shutdownText) shutdownText.textContent = "It's now safe to turn off your computer.";
+      if (shutdownHint) shutdownHint.classList.add("show");
+    }, 2600);
+  }
+
+  function bsod() {
+    if (busy) return;
+    busy = true;
+
+    pauseAudio();
+
+    if (bsodEl) bsodEl.classList.add("open");
+    if (bsodHint) bsodHint.textContent = "\u00a0";
+
+    let pct = 0;
+    clearInterval(progressTimer);
+
+    progressTimer = setInterval(() => {
+      pct = Math.min(100, pct + Math.ceil(Math.random() * 9));
+
+      if (bsodProgress) bsodProgress.textContent = pct + "% complete";
+
+      if (pct >= 100) {
+        clearInterval(progressTimer);
+        if (bsodHint) bsodHint.textContent = "click anywhere to restart";
+      }
+    }, 220);
+
+    reloadSoon(10000);
+  }
+
+  if (minBtn) minBtn.addEventListener("click", minimize);
+  if (maxBtn) maxBtn.addEventListener("click", toggleFullscreen);
+  if (closeBtn) closeBtn.addEventListener("click", shutdown);
+  if (minBar) minBar.addEventListener("click", restore);
+
+  if (shutdownEl) {
+    shutdownEl.addEventListener("click", () => {
+      clearTimeout(reloadTimer);
+      location.reload();
+    });
+  }
+
+  if (bsodEl) {
+    bsodEl.addEventListener("click", () => {
+      clearTimeout(reloadTimer);
+      clearInterval(progressTimer);
+      location.reload();
+    });
+  }
+
+  document.addEventListener("fullscreenchange", () => {
+    if (!maxBtn) return;
+    const on = !!document.fullscreenElement;
+    maxBtn.title = on ? "restore window" : "fullscreen";
+    maxBtn.setAttribute("aria-label", on ? "restore window" : "toggle fullscreen");
+  });
+
+  return { minimize, restore, toggleFullscreen, shutdown, bsod };
+
+})();
+
+// =========================
+// START MENU
+// =========================
+
+function initStartMenu() {
+
+  const btn = document.getElementById("startBtn");
+  const menu = document.getElementById("startMenu");
+  if (!btn || !menu) return;
+
+  function focusInput() {
+    const input = document.getElementById("cmdInput");
+    if (input && !window.matchMedia("(pointer: coarse)").matches) {
+      input.focus();
+    }
+  }
+
+  function open() {
+    menu.classList.add("open");
+    btn.setAttribute("aria-expanded", "true");
+  }
+
+  function close() {
+    menu.classList.remove("open");
+    btn.setAttribute("aria-expanded", "false");
+  }
+
+  function toggle() {
+    if (menu.classList.contains("open")) close();
+    else open();
+  }
+
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggle();
+  });
+
+  menu.addEventListener("click", (e) => {
+
+    const action = e.target.closest("[data-action]");
+
+    if (action) {
+      const name = action.dataset.action;
+      if (name === "fullscreen") winUI.toggleFullscreen();
+      if (name === "shutdown") winUI.shutdown();
+      close();
+      return;
+    }
+
+    const cmd = e.target.closest("[data-cmd]");
+
+    if (cmd) {
+      terminal.run(cmd.dataset.cmd);
+      close();
+      focusInput();
+    }
+
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!menu.classList.contains("open")) return;
+    if (e.target.closest("#startMenu, #startBtn")) return;
+    close();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") close();
+    if (e.key === "Meta" || e.key === "OS") {
+      e.preventDefault();
+      toggle();
+    }
+  });
+
+}
+
+// =========================
 // TERMINAL
 // =========================
 
@@ -647,24 +851,35 @@ const terminal = (function () {
   const promptEl = document.getElementById("prompt");
   const box = document.getElementById("terminal");
 
-  let path = "~";
+  const BASE = "C:\\Users\\snow";
+
+  const FS = {
+    home: { path: BASE },
+    projects: { path: BASE + "\\projects" },
+    music: { path: BASE + "\\music" }
+  };
+
+  let cwd = "home";
   let history = [];
   let historyPos = 0;
-  let lineCount = 0;
 
   const COMMANDS = [
     "help", "home", "about", "projects", "socials", "music",
-    "play", "pause", "next", "prev", "volume", "ls", "cd", "clear"
+    "dir", "cd", "type", "play", "pause", "next", "prev",
+    "volume", "cls", "clear", "bsod", "ls"
   ];
 
   const SECTIONS = ["home", "about", "projects", "socials", "music"];
 
   function promptHTML(p) {
-    return `<span class="p-user">snow@snows.rest</span>:<span class="p-path">${esc(p)}</span>$ `;
+
+    const suffix = p.indexOf(BASE) === 0 ? p.slice(BASE.length) : p;
+
+    return `<span class="p-user">${esc(BASE)}</span><span class="p-path">${esc(suffix)}</span><span class="p-caret">&gt;</span> `;
   }
 
   function setPrompt() {
-    if (promptEl) promptEl.innerHTML = promptHTML(path);
+    if (promptEl) promptEl.innerHTML = promptHTML(FS[cwd].path);
   }
 
   function scrollDown() {
@@ -685,7 +900,6 @@ const terminal = (function () {
       }
 
       output.appendChild(div);
-      lineCount++;
 
     });
 
@@ -693,11 +907,133 @@ const terminal = (function () {
 
   }
 
+  // ---------- virtual filesystem ----------
+
+  function dirFiles(key) {
+
+    if (key === "music") {
+      return (config.songs || []).map((s, i) => ({
+        type: "file",
+        name: String(s.src).split(/[\\/]/).pop(),
+        size: 2100000 + i * 187000
+      }));
+    }
+
+    if (key === "projects") {
+      return config.projects.map((p, i) => ({
+        type: "file",
+        name: p.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".url",
+        size: 1024 + i * 64
+      }));
+    }
+
+    return [
+      { type: "dir", name: "music" },
+      { type: "dir", name: "projects" },
+      { type: "file", name: "about.txt", size: 1204 },
+      { type: "file", name: "help.txt", size: 862 },
+      { type: "file", name: "socials.lnk", size: 312 },
+      { type: "file", name: "cat.png", size: 48213 }
+    ];
+  }
+
+  function stamp() {
+
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+
+    let h = d.getHours();
+    const ap = h >= 12 ? "PM" : "AM";
+    h = h % 12 || 12;
+
+    return `${pad(d.getMonth() + 1)}/${pad(d.getDate())}/${d.getFullYear()}  ${pad(h)}:${pad(d.getMinutes())} ${ap}`;
+  }
+
+  function doDir() {
+
+    const files = dirFiles(cwd);
+    const dirs = files.filter(f => f.type === "dir");
+    const plain = files.filter(f => f.type === "file");
+    const bytes = plain.reduce((sum, f) => sum + f.size, 0);
+    const t = stamp();
+
+    print([
+      `<span class="muted"> Volume in drive C has no label.</span>`,
+      `<span class="muted"> Volume Serial Number is 5N0W-1CE0</span>`,
+      "",
+      `<span class="muted"> Directory of ${esc(FS[cwd].path)}</span>`,
+      "",
+      `${t}    &lt;DIR&gt;          <span class="accent">.</span>`,
+      `${t}    &lt;DIR&gt;          <span class="accent">..</span>`,
+      ...dirs.map(d => `${t}    &lt;DIR&gt;          <span class="accent">${esc(d.name)}</span>`),
+      ...plain.map(f => `${t}    <span class="muted">${String(f.size.toLocaleString("en-US")).padStart(14, " ")}</span> ${esc(f.name)}`),
+      "",
+      `${String(plain.length).padStart(14, " ")} File(s) <span class="muted">${String(bytes.toLocaleString("en-US")).padStart(14, " ")} bytes</span>`,
+      `${String(dirs.length + 2).padStart(14, " ")} Dir(s)  <span class="muted">${"42,467,328".padStart(14, " ")} bytes free</span>`
+    ]);
+
+  }
+
+  function doCd(arg) {
+
+    const raw = (arg || "").trim().toLowerCase();
+
+    if (!raw || raw === "~" || raw === "\\" || raw === "/" || raw === "..") {
+      cwd = "home";
+      return;
+    }
+
+    if (raw === "music" || raw === "projects") {
+      cwd = raw;
+      return;
+    }
+
+    if (raw === "about.txt" || raw === "help.txt" || raw === "socials.lnk" || raw === "cat.png") {
+      print([`<span class="err">The directory name is invalid.</span>`]);
+      return;
+    }
+
+    print([`<span class="err">The system cannot find the path specified.</span>`]);
+  }
+
+  function doType(arg) {
+
+    const name = (arg || "").toLowerCase();
+
+    if (!name) {
+      print([`<span class="err">The syntax of the command is incorrect.</span>`]);
+      return;
+    }
+
+    const file = dirFiles(cwd).find(f => f.type === "file" && f.name.toLowerCase() === name);
+
+    if (!file) {
+      print([`<span class="err">The system cannot find the file specified.</span>`]);
+      return;
+    }
+
+    if (name === "about.txt") { doAbout(); return; }
+    if (name === "help.txt") { doHelp(); return; }
+    if (name === "socials.lnk") { doSocials(); return; }
+
+    if (name === "cat.png") {
+      print([`<span class="muted">binary file — meow.</span>`]);
+      return;
+    }
+
+    if (/\.mp3$/i.test(name)) {
+      print([`<span class="muted">can't open ${esc(file.name)} from here — use</span> <span class="accent">play &lt;n&gt;</span>`]);
+      return;
+    }
+
+    print([`<span class="muted">cannot open ${esc(file.name)} from the terminal</span>`]);
+  }
+
   // ---------- section outputs ----------
 
   function doHome() {
 
-    path = "~";
+    cwd = "home";
 
     print([
       `<div class="home-head">
@@ -707,406 +1043,4 @@ const terminal = (function () {
            <span class="muted">${esc(config.handle)} · ${esc(config.role)}</span>
          </div>
        </div>`,
-      `<span class="dot discord-dot offline"></span><span class="discord-status">offline</span> <span class="muted discord-activity"></span>`,
-      "",
-      `<span class="muted">type</span> <span class="accent">help</span> <span class="muted">to see everything you can do</span>`
-    ]);
-
-    if (latestDiscordData) updateStatus(latestDiscordData);
-
-  }
-
-  function doAbout() {
-
-    path = "~/about";
-
-    print([
-      `<span class="heading"># about</span>`,
-      ...config.bio.map(line => `<span class="muted">&gt;</span> ${esc(line.trim())}`)
-    ]);
-
-  }
-
-  function doProjects() {
-
-    path = "~/projects";
-
-    const lines = [`<span class="heading"># projects</span>`];
-
-    config.projects.forEach((p, i) => {
-
-      lines.push(
-        `<span class="muted">[${i + 1}]</span> <a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.name)}</a> <span class="muted">— ${esc(p.description)}</span>`
-      );
-
-      lines.push(
-        `    <span class="muted">${p.tags.map(esc).join("  ")}</span>`
-      );
-
-    });
-
-    print(lines);
-
-  }
-
-  function doSocials() {
-
-    path = "~/socials";
-
-    const width = Math.max(...config.socials.map(s => s.label.length)) + 2;
-
-    print([
-      `<span class="heading"># socials</span>`,
-      ...config.socials.map(s =>
-        `${esc(s.label.padEnd(width))}<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.handle)}</a>`
-      )
-    ]);
-
-  }
-
-  function doMusic() {
-
-    path = "~/music";
-
-    if (!player) {
-      print([`<span class="err">player not ready yet</span>`]);
-      return;
-    }
-
-    const current = player.songs[player.index];
-
-    const lines = [
-      `<span class="heading"># music</span>`,
-      `<img class="music-art-line" src="${esc(current.art)}" alt="">`
-    ];
-
-    player.songs.forEach((s, i) => {
-
-      const here = i === player.index;
-      const marker = here ? (player.playing ? "▶" : "⏸") : " ";
-      const text = `${marker} ${String(i + 1).padStart(2, " ")}. ${esc(s.title)} <span class="muted">— ${esc(s.artist)}</span>`;
-
-      lines.push(here ? `<span class="now-row">${text}</span>` : text);
-
-    });
-
-    lines.push("");
-    lines.push(
-      `<span class="muted">play [n] · pause · next · prev · volume &lt;0-100&gt;   (volume: ${player.volume})</span>`
-    );
-
-    print(lines);
-
-  }
-
-  function doHelp() {
-
-    const rows = [
-      ["home", "who i am"],
-      ["about", "a bit about me"],
-      ["projects", "things i've made"],
-      ["socials", "where to find me"],
-      ["music", "playlist + player"],
-      ["play [n]", "play / resume (or song number n)"],
-      ["pause", "pause the music"],
-      ["next / prev", "skip songs"],
-      ["volume <0-100>", "set the volume"],
-      ["ls / cd <name>", "list / jump to a section"],
-      ["clear", "clear the screen"]
-    ];
-
-    print([
-      `<span class="heading"># commands</span>`,
-      ...rows.map(([cmd, desc]) =>
-        `<span class="accent">${esc(cmd.padEnd(16))}</span><span class="muted">${esc(desc)}</span>`
-      ),
-      "",
-      `<span class="muted">tip: tab autocompletes, ↑ ↓ brings back old commands</span>`
-    ]);
-
-  }
-
-  // ---------- music commands ----------
-
-  function musicNow(prefix) {
-    const s = player.songs[player.index];
-    return `<span class="now-row">${prefix} ${esc(s.title)}</span> <span class="muted">— ${esc(s.artist)}</span>`;
-  }
-
-  function needPlayer() {
-    if (player) return true;
-    print([`<span class="err">player not ready yet</span>`]);
-    return false;
-  }
-
-  function doPlay(arg) {
-
-    if (!needPlayer()) return;
-
-    if (arg) {
-
-      const n = parseInt(arg, 10);
-
-      if (isNaN(n) || n < 1 || n > player.songs.length) {
-        print([`<span class="err">no song ${esc(arg)}</span> <span class="muted">— pick 1-${player.songs.length}, or type music</span>`]);
-        return;
-      }
-
-      player.playIndex(n - 1);
-
-    } else {
-      player.resume();
-    }
-
-    print([musicNow("▶ now playing:")]);
-
-  }
-
-  function doPause() {
-    if (!needPlayer()) return;
-    player.pause();
-    print([`<span class="muted">⏸ paused</span>`]);
-  }
-
-  function doSkip(dir) {
-    if (!needPlayer()) return;
-    if (dir > 0) player.next(); else player.prev();
-    print([musicNow("▶ now playing:")]);
-  }
-
-  function doVolume(arg) {
-
-    if (!needPlayer()) return;
-
-    if (arg === undefined || arg === "") {
-      print([`<span class="muted">volume is ${player.volume}</span>`]);
-      return;
-    }
-
-    const v = parseInt(arg, 10);
-
-    if (isNaN(v) || v < 0 || v > 100) {
-      print([`<span class="err">volume must be 0-100</span>`]);
-      return;
-    }
-
-    player.setVolume(v);
-    print([`<span class="muted">volume set to ${v}</span>`]);
-
-  }
-
-  // ---------- running a command ----------
-
-  function echo(raw) {
-    const div = document.createElement("div");
-    div.className = "line";
-    div.innerHTML = promptHTML(path) + esc(raw);
-    output.appendChild(div);
-  }
-
-  function run(raw) {
-
-    const text = raw.trim();
-
-    echo(text);
-
-    if (!text) {
-      setPrompt();
-      scrollDown();
-      return;
-    }
-
-    // keep history (skip consecutive duplicates)
-    if (history[history.length - 1] !== text) history.push(text);
-    historyPos = history.length;
-
-    const parts = text.toLowerCase().split(/\s+/);
-    let cmd = parts[0];
-    let arg = parts[1];
-
-    // "cd about", "cd ..", "cd ~"
-    if (cmd === "cd") {
-      if (!arg || arg === ".." || arg === "~" || arg === "/") {
-        cmd = "home";
-      } else {
-        cmd = arg.replace(/^~?\//, "");
-      }
-    }
-
-    switch (cmd) {
-
-      case "home":     doHome(); break;
-      case "about":    doAbout(); break;
-      case "projects": doProjects(); break;
-      case "socials":  doSocials(); break;
-      case "music":    doMusic(); break;
-      case "help":     doHelp(); break;
-
-      case "play":     doPlay(arg); break;
-      case "pause":    doPause(); break;
-      case "next":     doSkip(1); break;
-      case "prev":
-      case "back":     doSkip(-1); break;
-      case "volume":
-      case "vol":      doVolume(arg); break;
-
-      case "ls":
-        print([SECTIONS.map(s => `<span class="accent">${s}</span>`).join("   ")]);
-        break;
-
-      case "clear":
-      case "cls":
-        output.innerHTML = "";
-        break;
-
-      default:
-        print([
-          `<span class="err">command not found:</span> ${esc(parts[0])} <span class="muted">— type</span> <span class="accent">help</span>`
-        ]);
-
-    }
-
-    setPrompt();
-    scrollDown();
-
-  }
-
-  // ---------- tab completion ----------
-
-  function autocomplete() {
-
-    const value = input.value.toLowerCase();
-    if (!value || value.includes(" ")) return;
-
-    const matches = COMMANDS.filter(c => c.startsWith(value));
-
-    if (matches.length === 1) {
-      input.value = matches[0] + " ";
-    } else if (matches.length > 1) {
-
-      // fill in the longest shared start, and list the options
-      let common = matches[0];
-      for (const m of matches) {
-        while (!m.startsWith(common)) common = common.slice(0, -1);
-      }
-      input.value = common;
-
-      echo(input.value);
-      print([matches.map(m => `<span class="accent">${m}</span>`).join("   ")]);
-
-    }
-
-  }
-
-  // ---------- events ----------
-
-  input.addEventListener("keydown", (e) => {
-
-    if (e.key === "Enter") {
-      const value = input.value;
-      input.value = "";
-      run(value);
-      return;
-    }
-
-    if (e.key === "ArrowUp") {
-      e.preventDefault();
-      if (historyPos > 0) {
-        historyPos--;
-        input.value = history[historyPos];
-      }
-      return;
-    }
-
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      if (historyPos < history.length - 1) {
-        historyPos++;
-        input.value = history[historyPos];
-      } else {
-        historyPos = history.length;
-        input.value = "";
-      }
-      return;
-    }
-
-    if (e.key === "Tab") {
-      e.preventDefault();
-      autocomplete();
-      return;
-    }
-
-    // ctrl+l clears, like a real terminal
-    if (e.key.toLowerCase() === "l" && e.ctrlKey) {
-      e.preventDefault();
-      output.innerHTML = "";
-    }
-
-  });
-
-  // clicking anywhere in the window focuses the input
-  // (unless you're selecting text or clicking a link)
-  box.addEventListener("click", (e) => {
-
-    if (e.target.closest("a, button")) return;
-    if (window.getSelection().toString()) return;
-
-    input.focus();
-
-  });
-
-  // quick-tap command buttons
-  document.querySelectorAll(".chip").forEach(chip => {
-
-    chip.addEventListener("click", () => {
-
-      run(chip.dataset.cmd);
-
-      if (!window.matchMedia("(pointer: coarse)").matches) {
-        input.focus();
-      }
-
-    });
-
-  });
-
-  setPrompt();
-
-  return { run: run };
-
-})();
-
-// =========================
-// START EVERYTHING
-// =========================
-
-window.addEventListener("load", () => {
-  initStars();
-  initCursorFx();
-  initLoading();
-  initIntro();
-  initMusicPlayer();
-  loadLanyard();
-  if (typeof initOnekoCat === "function") initOnekoCat();
-});
-
-// typing/untyping tab title
-const fullTitle = "snows.rest";
-
-let length = 1;
-let direction = 1;
-
-setInterval(() => {
-  document.title = fullTitle.slice(0, length);
-
-  length += direction;
-
-  if (length > fullTitle.length) {
-    length = fullTitle.length - 1;
-    direction = -1;
-  } else if (length < 1) {
-    length = 2;
-    direction = 1;
-  }
-
-}, 120);
+      `<span class="dot discord-dot offline"></
