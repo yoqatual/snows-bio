@@ -83,11 +83,13 @@ canvas#stars {
   position: fixed;
   inset: 0;
   background: var(--bg);
-  color: white;
+  color: var(--text);
   display: flex;
-  align-items: center;
-  justify-content: center;
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 26px 30px;
   z-index: 9999;
+  overflow: hidden;
   transition: opacity .5s ease;
 }
 
@@ -99,28 +101,71 @@ canvas#stars {
 #loadingContent {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 28px;
+  gap: 16px;
+  width: min(660px, 100%);
+  font-size: 13px;
 }
 
-#loadingHeader {
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
+.load-cmd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  letter-spacing: 0.02em;
   white-space: nowrap;
+}
+
+.load-prompt { color: var(--muted); }
+
+.load-args { color: var(--text); }
+
+.load-caret {
+  width: 8px;
+  height: 15px;
+  background: #d6d6d6;
+  display: inline-block;
+  animation: loadBlink 1s steps(1) infinite;
+}
+
+@keyframes loadBlink {
+  0%, 49%   { opacity: 1; }
+  50%, 100% { opacity: 0; }
 }
 
 #loadingList {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  gap: 5px;
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
+.load-row {
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr) 72px 38px;
   gap: 10px;
-  font-size: 13px;
+  align-items: baseline;
+  white-space: nowrap;
   color: var(--dimmer);
 }
 
-#loadingList div {
-  white-space: nowrap;
+.load-row .lr-time { text-align: right; }
+.load-row .lr-name { color: var(--dimmer); overflow: hidden; text-overflow: ellipsis; }
+.load-row .lr-size { text-align: right; }
+.load-row .lr-ok   { text-align: right; }
+
+.load-row.ok .lr-name { color: var(--text); }
+.load-row.ok .lr-ok   { color: var(--text); }
+.load-row.miss        { opacity: 0.4; }
+
+.load-footer {
+  font-size: 12px;
+  color: var(--muted);
+  min-height: 1em;
+}
+
+@media (max-width: 520px) {
+  #loading { padding: 18px 16px; }
+  .load-row { grid-template-columns: 58px minmax(0, 1fr) 62px 32px; gap: 8px; font-size: 11.5px; }
 }
 
 #intro {
@@ -814,6 +859,11 @@ a:focus-visible {
 
   /* no blinking — just a solid block */
   .caret-block {
+    animation: none !important;
+    opacity: 1;
+  }
+
+  .load-caret {
     animation: none !important;
     opacity: 1;
   }
