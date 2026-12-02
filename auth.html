@@ -619,8 +619,29 @@
 
           if (!res.ok) {
 
+            let info = null;
+
+            try { info = await res.json(); } catch (e) {}
+
+            const code = info && (info.error_code || info.code);
+            const msg = info && info.msg;
+
+            let text;
+
+            if (code === "email_not_confirmed") {
+              text = "email not confirmed — confirm the user in supabase";
+            } else if (code === "invalid_credentials") {
+              text = "wrong password (or that user doesn't exist)";
+            } else if (res.status === 429) {
+              text = "too many tries — wait a minute";
+            } else if (msg) {
+              text = msg + " (" + res.status + ")";
+            } else {
+              text = "couldn't log in (" + res.status + ")";
+            }
+
             loginMsg.className = "auth-msg err";
-            loginMsg.textContent = res.status === 400 ? "wrong password" : "couldn't log in (" + res.status + ")";
+            loginMsg.textContent = text;
 
             return;
 
@@ -647,24 +668,3 @@
       loginPanel.addEventListener("submit", login);
       $("logoutBtn").addEventListener("click", () => logout());
 
-      // resume an existing session on reload
-      (async () => {
-
-        const s = await validSession();
-
-        if (!s) {
-          clearSession();
-          pwEl.focus();
-          return;
-        }
-
-        session = s;
-        showDash();
-
-      })();
-
-    })();
-  </script>
-
-</body>
-</html>
