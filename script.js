@@ -84,7 +84,7 @@ const config = {
   socials: [
     {
       label: "Discord",
-      handle: "@sleepysnow.mp3",
+      handle: "@v98x",
       url: "https://discord.com/users/1453556642296627355"
     },
     {
@@ -789,6 +789,248 @@ function initMusicPlayer() {
 }
 
 // =========================
+// GUESTBOOK
+// =========================
+
+const GUESTBOOK_CONFIG = {
+  url: "https://vvaapeynczaiewfyfrpi.supabase.co",
+  key: "sb_publishable_ICarm1HmJ_v0z2glIbtvOw_fB9jtdcA",
+  table: "guestbook"
+};
+
+const guestbook = (function () {
+
+  const cfg = GUESTBOOK_CONFIG;
+
+  let panel = null;
+  let listEl = null;
+  let form = null;
+  let nameEl = null;
+  let msgEl = null;
+  let trapEl = null;
+  let statusEl = null;
+  let sendEl = null;
+  let busy = false;
+  let loaded = false;
+
+  function api(path, options) {
+
+    options = options || {};
+
+    return fetch(cfg.url + "/rest/v1/" + path, {
+      method: options.method || "GET",
+      headers: Object.assign(
+        {
+          apikey: cfg.key,
+          "Content-Type": "application/json"
+        },
+        options.headers || {}
+      ),
+      body: options.body
+    });
+
+  }
+
+  function fmtDate(iso) {
+
+    const d = new Date(iso);
+
+    if (isNaN(d.getTime())) return "";
+
+    const p = n => String(n).padStart(2, "0");
+
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+
+  }
+
+  function entryEl(row) {
+
+    const wrap = document.createElement("div");
+    wrap.className = "gb-entry";
+
+    const meta = document.createElement("div");
+    meta.className = "gb-meta";
+
+    const name = document.createElement("span");
+    name.className = "gb-name";
+    name.textContent = row.name;
+
+    const date = document.createElement("span");
+    date.className = "gb-date";
+    date.textContent = fmtDate(row.created_at);
+
+    const text = document.createElement("div");
+    text.className = "gb-text";
+    text.textContent = row.message;
+
+    meta.appendChild(name);
+    meta.appendChild(date);
+    wrap.appendChild(meta);
+    wrap.appendChild(text);
+
+    return wrap;
+
+  }
+
+  function render(rows) {
+
+    listEl.textContent = "";
+
+    if (!rows.length) {
+      const empty = document.createElement("div");
+      empty.className = "gb-empty";
+      empty.textContent = "no messages yet — be the first";
+      listEl.appendChild(empty);
+      return;
+    }
+
+    rows.forEach(row => listEl.appendChild(entryEl(row)));
+
+  }
+
+  async function load() {
+
+    listEl.textContent = "";
+
+    const waiting = document.createElement("div");
+    waiting.className = "gb-empty";
+    waiting.textContent = "loading...";
+    listEl.appendChild(waiting);
+
+    try {
+
+      const res = await api(
+        `${cfg.table}?select=name,message,created_at&approved=eq.true&order=created_at.desc&limit=100`
+      );
+
+      if (!res.ok) throw new Error("http " + res.status);
+
+      render(await res.json());
+      loaded = true;
+
+    } catch (err) {
+
+      listEl.textContent = "";
+
+      const failed = document.createElement("div");
+      failed.className = "gb-empty";
+      failed.textContent = "couldn't load messages right now";
+      listEl.appendChild(failed);
+
+    }
+
+  }
+
+  async function submit(e) {
+
+    e.preventDefault();
+
+    if (busy) return;
+
+    const name = nameEl.value.trim();
+    const message = msgEl.value.trim();
+
+    // honeypot: real people never see this field
+    if (trapEl && trapEl.value) return;
+
+    if (!name || !message) {
+      statusEl.textContent = "name and message, please";
+      return;
+    }
+
+    busy = true;
+    sendEl.disabled = true;
+    statusEl.textContent = "sending...";
+
+    try {
+
+      const res = await api(cfg.table, {
+        method: "POST",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({ name, message, approved: false })
+      });
+
+      if (!res.ok) throw new Error("http " + res.status);
+
+      form.reset();
+      statusEl.textContent = "sent — it shows up once i approve it";
+
+    } catch (err) {
+
+      statusEl.textContent = "couldn't send — try again in a bit";
+
+    } finally {
+
+      busy = false;
+      sendEl.disabled = false;
+
+    }
+
+  }
+
+  function open(focusForm) {
+
+    if (!panel) return;
+
+    panel.classList.add("open");
+
+    if (!loaded) load();
+
+    statusEl.textContent = "messages appear after approval";
+
+    if (focusForm && nameEl) {
+      setTimeout(() => nameEl.focus(), 60);
+    }
+
+  }
+
+  function close() {
+
+    if (!panel) return;
+
+    panel.classList.remove("open");
+
+    const input = document.getElementById("cmdInput");
+
+    if (input && !window.matchMedia("(pointer: coarse)").matches) {
+      input.focus();
+    }
+
+  }
+
+  function init() {
+
+    panel = document.getElementById("guestbook");
+    listEl = document.getElementById("gbList");
+    form = document.getElementById("gbForm");
+    nameEl = document.getElementById("gbName");
+    msgEl = document.getElementById("gbMsg");
+    trapEl = document.getElementById("gbTrap");
+    statusEl = document.getElementById("gbStatus");
+    sendEl = document.getElementById("gbSend");
+
+    if (!panel || !listEl || !form || !nameEl || !msgEl || !statusEl) return;
+
+    form.addEventListener("submit", submit);
+
+    const closeBtn = document.getElementById("gbClose");
+    if (closeBtn) closeBtn.addEventListener("click", close);
+
+    panel.addEventListener("click", e => {
+      if (e.target === panel) close();
+    });
+
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape" && panel.classList.contains("open")) close();
+    });
+
+  }
+
+  return { init, open, close };
+
+})();
+
+// =========================
 // WINDOW CONTROLS + SHUTDOWN / BSOD
 // =========================
 
@@ -1103,6 +1345,7 @@ const terminal = (function () {
 
   const COMMANDS = [
     "help", "home", "about", "projects", "socials", "music",
+    "guestbook", "guest", "sign",
     "dir", "cd", "type", "play", "pause", "next", "prev",
     "volume", "cls", "clear", "bsod", "ls"
   ];
@@ -1385,6 +1628,8 @@ const terminal = (function () {
       ["projects", "things i've made"],
       ["socials", "where to find me"],
       ["music", "playlist + player"],
+      ["guestbook", "read + sign the guestbook"],
+      ["sign", "jump straight to the message box"],
       ["dir", "list files here (ls works too)"],
       ["cd <folder>", "music / projects / .."],
       ["type <file>", "open about.txt, help.txt, socials.lnk"],
@@ -1513,6 +1758,9 @@ const terminal = (function () {
       case "projects": doProjects(); break;
       case "socials":  doSocials(); break;
       case "music":    doMusic(); break;
+      case "guestbook":
+      case "guest":    guestbook.open(); break;
+      case "sign":     guestbook.open(true); break;
       case "help":     doHelp(); break;
 
       case "dir":
@@ -1665,6 +1913,7 @@ window.addEventListener("load", () => {
   initIntro();
   initMusicPlayer();
   initStartMenu();
+  guestbook.init();
   initCaretBlock();
   loadLanyard();
   if (typeof initOnekoCat === "function") initOnekoCat();
@@ -1690,3 +1939,4 @@ setInterval(() => {
   }
 
 }, 120);
+
