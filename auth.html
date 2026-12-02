@@ -1,0 +1,670 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>snows.rest — auth</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .auth-body {
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 8vh 18px 40px;
+      background: var(--bg);
+    }
+
+    .auth-win {
+      width: min(700px, 100%);
+      background: rgba(8, 8, 9, 0.96);
+      border: 1px solid rgba(var(--accent-rgb), 0.25);
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65);
+    }
+
+    .auth-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .auth-bar a {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 11px;
+    }
+
+    .auth-bar a:hover { color: var(--text); }
+
+    .auth-panel {
+      padding: 18px 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .auth-cmd {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--text);
+      flex-wrap: wrap;
+    }
+
+    .auth-prompt { color: var(--muted); }
+
+    .auth-caret {
+      width: 8px;
+      height: 15px;
+      background: #d6d6d6;
+      display: inline-block;
+      animation: authBlink 1s steps(1) infinite;
+    }
+
+    @keyframes authBlink {
+      0%, 49%   { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+
+    .auth-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12.5px;
+      color: var(--dimmer);
+    }
+
+    .auth-row label { width: 70px; flex-shrink: 0; }
+
+    .auth-input {
+      flex: 1;
+      min-width: 0;
+      background: transparent;
+      border: 1px solid #303030;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+      padding: 7px 9px;
+      outline: none;
+    }
+
+    .auth-input:focus { border-color: rgba(var(--accent-rgb), 0.55); }
+
+    .auth-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .auth-msg {
+      font-size: 11.5px;
+      color: var(--dimmer);
+      min-height: 1.2em;
+    }
+
+    .auth-msg.err { color: #ff9b9b; }
+    .auth-msg.ok  { color: var(--text); }
+
+    .auth-btn {
+      background: transparent;
+      border: 1px solid rgba(var(--accent-rgb), 0.4);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12px;
+      padding: 6px 16px;
+      cursor: pointer;
+    }
+
+    .auth-btn:hover { background: rgba(var(--accent-rgb), 0.12); }
+    .auth-btn:disabled { opacity: 0.5; cursor: default; }
+
+    .auth-sub {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--muted);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      padding-bottom: 8px;
+    }
+
+    .auth-link {
+      background: transparent;
+      border: none;
+      color: var(--dimmer);
+      font-family: inherit;
+      font-size: 11.5px;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .auth-link:hover { color: var(--text); }
+
+    .auth-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      max-height: 58vh;
+      overflow-y: auto;
+    }
+
+    .auth-item {
+      border-left: 2px solid rgba(var(--accent-rgb), 0.25);
+      padding-left: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .auth-meta {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .auth-name {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .auth-time {
+      font-size: 10.5px;
+      color: var(--dimmer);
+    }
+
+    .auth-text {
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.45;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .auth-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 2px;
+    }
+
+    .auth-actions button {
+      background: transparent;
+      border: 1px solid #303030;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 11px;
+      padding: 3px 10px;
+      cursor: pointer;
+    }
+
+    .auth-actions button:hover {
+      color: var(--text);
+      border-color: rgba(var(--accent-rgb), 0.5);
+    }
+
+    .auth-actions button:disabled { opacity: 0.4; cursor: default; }
+
+    .auth-empty {
+      font-size: 12.5px;
+      color: var(--dimmer);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .auth-caret { animation: none; opacity: 1; }
+    }
+  </style>
+</head>
+<body class="auth-body">
+
+  <main class="auth-win">
+
+    <div class="auth-bar">
+      <span>auth.exe</span>
+      <a href="/">&larr; back to site</a>
+    </div>
+
+    <form id="loginPanel" class="auth-panel" autocomplete="off">
+      <div class="auth-cmd">
+        <span class="auth-prompt">C:\Users\snow&gt;</span>
+        <span>auth --admin</span>
+        <span class="auth-caret" aria-hidden="true"></span>
+      </div>
+
+      <div class="auth-row">
+        <label for="pw">password</label>
+        <input id="pw" class="auth-input" type="password" autocomplete="current-password" spellcheck="false" required>
+      </div>
+
+      <div class="auth-foot">
+        <span id="loginMsg" class="auth-msg"></span>
+        <button id="loginBtn" class="auth-btn" type="submit">enter</button>
+      </div>
+    </form>
+
+    <div id="dashPanel" class="auth-panel" hidden>
+      <div class="auth-cmd">
+        <span class="auth-prompt">C:\Users\snow&gt;</span>
+        <span>guestbook --pending</span>
+      </div>
+
+      <div class="auth-sub">
+        <span id="dashCount">0 pending</span>
+        <button id="logoutBtn" class="auth-link" type="button">logout</button>
+      </div>
+
+      <div id="pendingList" class="auth-list"></div>
+
+      <div id="dashMsg" class="auth-msg">approving puts the message on the site right away</div>
+    </div>
+
+  </main>
+
+  <script>
+    (function () {
+
+      const CFG = {
+        url: "https://vvaapeynczaiewfyfrpi.supabase.co",
+        key: "sb_publishable_ICarm1HmJ_v0z2glIbtvOw_fB9jtdcA",
+        email: "jaden.chen398@proton.me",
+        table: "guestbook"
+      };
+
+      const SESSION_KEY = "snows.auth.session";
+
+      const $ = id => document.getElementById(id);
+
+      const loginPanel = $("loginPanel");
+      const dashPanel = $("dashPanel");
+      const pwEl = $("pw");
+      const loginMsg = $("loginMsg");
+      const loginBtn = $("loginBtn");
+      const countEl = $("dashCount");
+      const listEl = $("pendingList");
+      const dashMsg = $("dashMsg");
+
+      let session = null;
+      let busy = false;
+
+      function saveSession(data) {
+
+        session = {
+          access: data.access_token,
+          refresh: data.refresh_token,
+          exp: Date.now() + (data.expires_in || 3600) * 1000
+        };
+
+        try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(session)); } catch (e) {}
+
+        return session;
+
+      }
+
+      function readSession() {
+
+        try {
+
+          const raw = sessionStorage.getItem(SESSION_KEY);
+          if (!raw) return null;
+
+          const s = JSON.parse(raw);
+          if (!s || !s.access || !s.refresh) return null;
+
+          return s;
+
+        } catch (e) {
+          return null;
+        }
+
+      }
+
+      function clearSession() {
+
+        session = null;
+
+        try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
+
+      }
+
+      async function refreshSession(s) {
+
+        try {
+
+          const res = await fetch(CFG.url + "/auth/v1/token?grant_type=refresh_token", {
+            method: "POST",
+            headers: { apikey: CFG.key, "Content-Type": "application/json" },
+            body: JSON.stringify({ refresh_token: s.refresh })
+          });
+
+          if (!res.ok) return null;
+
+          return saveSession(await res.json());
+
+        } catch (e) {
+          return null;
+        }
+
+      }
+
+      async function validSession() {
+
+        const s = readSession();
+        if (!s) return null;
+
+        if (s.exp - 30000 > Date.now()) return s;
+
+        return await refreshSession(s);
+
+      }
+
+      async function api(path, options, token) {
+
+        options = options || {};
+
+        const headers = { apikey: CFG.key, "Content-Type": "application/json" };
+
+        if (token) headers.Authorization = "Bearer " + token;
+
+        return fetch(CFG.url + "/rest/v1/" + path, {
+          method: options.method || "GET",
+          headers: Object.assign(headers, options.headers || {}),
+          body: options.body
+        });
+
+      }
+
+      // one retry after a token refresh
+      async function authed(path, options) {
+
+        let s = session;
+
+        if (!s) throw new Error("no session");
+
+        let res = await api(path, options, s.access);
+
+        if (res.status === 401) {
+
+          s = await refreshSession(s);
+
+          if (!s) throw new Error("expired");
+
+          res = await api(path, options, s.access);
+
+        }
+
+        if (res.status === 401 || res.status === 403) throw new Error("expired");
+
+        return res;
+
+      }
+
+      function fmtDate(iso) {
+
+        const d = new Date(iso);
+        if (isNaN(d.getTime())) return "";
+
+        const p = n => String(n).padStart(2, "0");
+
+        return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+
+      }
+
+      function itemEl(row) {
+
+        const wrap = document.createElement("div");
+        wrap.className = "auth-item";
+        wrap.dataset.id = row.id;
+
+        const meta = document.createElement("div");
+        meta.className = "auth-meta";
+
+        const name = document.createElement("span");
+        name.className = "auth-name";
+        name.textContent = row.name;
+
+        const time = document.createElement("span");
+        time.className = "auth-time";
+        time.textContent = fmtDate(row.created_at);
+
+        const text = document.createElement("div");
+        text.className = "auth-text";
+        text.textContent = row.message;
+
+        const actions = document.createElement("div");
+        actions.className = "auth-actions";
+
+        const approve = document.createElement("button");
+        approve.type = "button";
+        approve.textContent = "approve";
+        approve.addEventListener("click", () => decide(row.id, "approve", [approve, del]));
+
+        const del = document.createElement("button");
+        del.type = "button";
+        del.textContent = "del";
+        del.addEventListener("click", () => decide(row.id, "delete", [approve, del]));
+
+        actions.appendChild(approve);
+        actions.appendChild(del);
+
+        meta.appendChild(name);
+        meta.appendChild(time);
+        wrap.appendChild(meta);
+        wrap.appendChild(text);
+        wrap.appendChild(actions);
+
+        return wrap;
+
+      }
+
+      function setCount(n) {
+        countEl.textContent = n === 1 ? "1 pending" : n + " pending";
+      }
+
+      async function loadPending() {
+
+        const rowsWrap = listEl;
+        rowsWrap.textContent = "";
+
+        try {
+
+          const res = await authed(`${CFG.table}?select=id,name,message,created_at&approved=eq.false&order=created_at.asc`);
+
+          if (!res.ok) throw new Error("http " + res.status);
+
+          const rows = await res.json();
+
+          setCount(rows.length);
+
+          if (!rows.length) {
+            const empty = document.createElement("div");
+            empty.className = "auth-empty";
+            empty.textContent = "nothing waiting for approval";
+            rowsWrap.appendChild(empty);
+            return;
+          }
+
+          rows.forEach(row => rowsWrap.appendChild(itemEl(row)));
+
+        } catch (err) {
+
+          if (String(err.message) === "expired") {
+            logout("session expired — log in again");
+            return;
+          }
+
+          rowsWrap.textContent = "";
+
+          const failed = document.createElement("div");
+          failed.className = "auth-empty";
+          failed.textContent = "couldn't load pending messages";
+          rowsWrap.appendChild(failed);
+
+        }
+
+      }
+
+      async function decide(id, action, buttons) {
+
+        if (busy) return;
+
+        busy = true;
+        buttons.forEach(b => b.disabled = true);
+
+        dashMsg.className = "auth-msg";
+        dashMsg.textContent = action === "approve" ? "approving..." : "deleting...";
+
+        try {
+
+          const res = action === "approve"
+            ? await authed(`${CFG.table}?id=eq.${id}`, {
+                method: "PATCH",
+                headers: { Prefer: "return=minimal" },
+                body: JSON.stringify({ approved: true })
+              })
+            : await authed(`${CFG.table}?id=eq.${id}`, { method: "DELETE" });
+
+          if (!res.ok) throw new Error("http " + res.status);
+
+          const row = listEl.querySelector(`[data-id="${id}"]`);
+          if (row) row.remove();
+
+          const left = listEl.querySelectorAll(".auth-item").length;
+          setCount(left);
+
+          if (!left) {
+            const empty = document.createElement("div");
+            empty.className = "auth-empty";
+            empty.textContent = "nothing waiting for approval";
+            listEl.appendChild(empty);
+          }
+
+          dashMsg.className = "auth-msg ok";
+          dashMsg.textContent = action === "approve" ? "approved — it's live now" : "deleted";
+
+        } catch (err) {
+
+          buttons.forEach(b => b.disabled = false);
+
+          if (String(err.message) === "expired") {
+            logout("session expired — log in again");
+            return;
+          }
+
+          dashMsg.className = "auth-msg err";
+          dashMsg.textContent = "couldn't do that — try again";
+
+        } finally {
+          busy = false;
+        }
+
+      }
+
+      function showDash() {
+
+        loginPanel.hidden = true;
+        dashPanel.hidden = false;
+        loginMsg.textContent = "";
+
+        loadPending();
+
+      }
+
+      function logout(note) {
+
+        clearSession();
+
+        dashPanel.hidden = true;
+        loginPanel.hidden = false;
+
+        listEl.textContent = "";
+        pwEl.value = "";
+
+        loginMsg.className = "auth-msg";
+        loginMsg.textContent = note || "";
+
+        pwEl.focus();
+
+      }
+
+      async function login(e) {
+
+        e.preventDefault();
+
+        const password = pwEl.value;
+        if (!password) return;
+
+        loginBtn.disabled = true;
+        loginMsg.className = "auth-msg";
+        loginMsg.textContent = "checking...";
+
+        try {
+
+          const res = await fetch(CFG.url + "/auth/v1/token?grant_type=password", {
+            method: "POST",
+            headers: { apikey: CFG.key, "Content-Type": "application/json" },
+            body: JSON.stringify({ email: CFG.email, password })
+          });
+
+          if (!res.ok) {
+
+            loginMsg.className = "auth-msg err";
+            loginMsg.textContent = res.status === 400 ? "wrong password" : "couldn't log in (" + res.status + ")";
+
+            return;
+
+          }
+
+          saveSession(await res.json());
+
+          pwEl.value = "";
+          showDash();
+
+        } catch (err) {
+
+          loginMsg.className = "auth-msg err";
+          loginMsg.textContent = "network error — try again";
+
+        } finally {
+
+          loginBtn.disabled = false;
+
+        }
+
+      }
+
+      loginPanel.addEventListener("submit", login);
+      $("logoutBtn").addEventListener("click", () => logout());
+
+      // resume an existing session on reload
+      (async () => {
+
+        const s = await validSession();
+
+        if (!s) {
+          clearSession();
+          pwEl.focus();
+          return;
+        }
+
+        session = s;
+        showDash();
+
+      })();
+
+    })();
+  </script>
+
+</body>
+</html>
