@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>snows.rest</title>
+  <meta name="description" content="snow">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+:root {
+  --bg: #000;
+  --text: #f2f2f2;
+  --muted: #8a8a8a;
+  --dim: #4f4f4f;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Space Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+body {
+  position: fixed;
+  inset: 0;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+
+#watermark {
+  position: fixed;
+  right: 18px;
+  bottom: 16px;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: lowercase;
+  color: rgba(255, 255, 255, 0.28);
+  user-select: none;
+  pointer-events: none;
+  z-index: 2;
+}
+
+#hint {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: lowercase;
+  color: rgba(255, 255, 255, 0);
+  user-select: none;
+  pointer-events: none;
+  z-index: 2;
+  transition: color 0.6s ease;
+}
+
+#hint.show {
+  color: rgba(255, 255, 255, 0.22);
+}
+
+  </style>
+  <link rel="icon" href="cat.png">
+</head>
+<body>
+  <canvas id="scene" aria-label="interactive star field" role="img"></canvas>
+
+  <div id="hint" aria-hidden="true">click a star</div>
+
+  <div id="watermark">snow</div>
+
+  <script>
+(() => {
+  "use strict";
+
+  const SOCIALS = [
+    { label: "discord", handle: "@v98x", url: "https://discord.com/users/1453556642296627355" },
+    { label: "github",  handle: "snowy-xyz", url: "https://github.com/snowy-xyz" },
+    { label: "spotify", handle: "playlist", url: "https://open.spotify.com/playlist/4abuxN3ZRpQfb9uuADgdFk" }
+  ];
+
+  const canvas = document.getElementById("scene");
+  const hint = document.getElementById("hint");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+
+  let width = 0, height = 0, dpr = 1, cx = 0, cy = 0;
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cx = width / 2;
+    cy = height / 2;
+  }
+  resize();
+  window.addEventListener("resize", resize);
+
+  const mouse = { x: -9999, y: -9999, active: false };
+  let zoom = 1;
+  const MIN_ZOOM = 0.55, MAX_ZOOM = 2.8;
+  let glowPulse = 0, lastPulse = performance.now();
+  let hintShown = false, lastHint = performance.now();
+
+  const FOV = 620;
+  const BASE_RADIUS = 170;
+  const TILT = 0.62;
+  const SPIN = 0.00018;
+  const ORBIT_SPEED = 0.00055;
+
+  function clamp(v,a,b){ return Math.max(a, Math.min(b,v)); }
+  function lerp(a,b,t){ return a + (b-a)*t; }
+  function dist(ax,ay,bx,by){ return Math.hypot(ax-bx, ay-by); }
+  function ease(t){ t = clamp(t,0,1); return t*t*(3-2*t); }
+
+  function sampleTextPoints(text, fontSize, step) {
+    const off = document.createElement("canvas");
+    const o = off.getContext("2d");
+    o.font = `700 ${fontSize}px "Space Mono", ui-monospace, monospace`;
+    const metrics = o.measureText(text);
+    const w = Math.ceil(metrics.width + 20);
+    const h = Math.ceil(fontSize * 1.6);
+    off.width = w;
+    off.height = h;
+    o.font = `700 ${fontSize}px "Space Mono", ui-monospace, monospace`;
+    o.fillStyle = "#fff";
+    o.textBaseline = "middle";
+    o.fillText(text, 10, h/2);
+    const data = o.getImageData(0,0,w,h).data;
+    const pts = [];
+    for (let y = 0; y < h; y += step) {
+      for (let x = 0; x < w; x += step) {
+        const i = (y*w + x) * 4;
+        if (data[i+3] > 120) {
+          pts.push({ x: x - w/2, y: y - h/2 });
+        }
+      }
+    }
+    return pts;
+  }
+
+  function makeStar(social, phase) {
+    const targets = sampleTextPoints(social.label, 28, 3);
+    // cap points for perf
+    const maxPts = 180;
+    let pts = targets;
+    if (pts.length > maxPts) {
+      const stride = pts.length / maxPts;
+      pts = [];
+      for (let i=0; i<maxPts; i++) pts.push(targets[Math.floor(i*stride)]);
+    }
+    const particles = pts.map((p, i) => {
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.random() * 10 + 2;
+      return {
+        // home offset (around star core)
+        hx: Math.cos(a) * r,
+        hy: Math.sin(a) * r * 0.7,
+        // target offset (text shape)
+        tx: p.x,
+        ty: p.y,
+        // current offset
+        x: Math.cos(a) * r,
+        y: Math.sin(a) * r * 0.7,
+        // a bit of individual lag
+        lag: Math.random() * 0.12,
+        size: Math.random() * 1.1 + 0.7,
+        alpha: Math.random() * 0.25 + 0.75
+      };
+    });
+    return {
+      social, phase,
+      x:0,y:0,z:0, sx:0,sy:0,scale:1,
+      trail: [],
+      particles,
+      morph: 0,
+      hover: false
+    };
+  }
+
+  const stars = [
+    makeStar(SOCIALS[0], 0),
+    makeStar(SOCIALS[1], (Math.PI * 2) / 3),
+    makeStar(SOCIALS[2], (Math.PI * 4) / 3)
+  ];
+
+  function project(x,y,z){
+    const zSoft = z * 0.35;
+    const depth = FOV + zSoft;
+    const s = FOV / Math.max(120, depth);
+    return { x: cx + x*s, y: cy + y*s, scale: s, depth };
+  }
+
+  function orbitPos(phase, t) {
+    const a = phase + t * ORBIT_SPEED;
+    const spin = t * SPIN;
+    const r = BASE_RADIUS * zoom;
+    let x = Math.cos(a) * r;
+    let y = Math.sin(a) * r * 0.34;
+    let z = Math.sin(a) * r;
+
+    const cosT = Math.cos(TILT), sinT = Math.sin(TILT);
+    let y2 = y*cosT - z*sinT;
+    let z2 = y*sinT + z*cosT;
+    y = y2; z = z2;
+
+    const cosS = Math.cos(spin), sinS = Math.sin(spin);
+    const x2 = x*cosS + z*sinS;
+    const z3 = -x*sinS + z*cosS;
+    return { x: x2, y, z: z3 };
+  }
+
+  // input
+  window.addEventListener("mousemove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.active = true; });
+  window.addEventListener("mouseleave", () => { mouse.active = false; mouse.x = -9999; mouse.y = -9999; });
+  window.addEventListener("touchstart", (e) => { if (e.touches.length===1){ mouse.x=e.touches[0].clientX; mouse.y=e.touches[0].clientY; mouse.active=true; } }, {passive:true});
+  window.addEventListener("touchmove", (e) => { if (e.touches.length===1){ mouse.x=e.touches[0].clientX; mouse.y=e.touches[0].clientY; mouse.active=true; } }, {passive:true});
+  window.addEventListener("touchend", () => { mouse.active=false; pinchDist=null; }, {passive:true});
+
+  window.addEventListener("wheel", (e) => { e.preventDefault(); zoom = clamp(zoom * (e.deltaY < 0 ? 1.08 : 0.92), MIN_ZOOM, MAX_ZOOM); }, {passive:false});
+  let pinchDist = null;
+  window.addEventListener("touchmove", (e) => {
+    if (e.touches.length === 2) {
+      e.preventDefault();
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const d = Math.hypot(dx, dy);
+      if (pinchDist !== null) zoom = clamp(zoom * (d / pinchDist), MIN_ZOOM, MAX_ZOOM);
+      pinchDist = d;
+    }
+  }, {passive:false});
+  window.addEventListener("dblclick", () => { zoom = 1; });
+
+  window.addEventListener("click", (e) => {
+    const mx = e.clientX, my = e.clientY;
+    for (const star of stars) {
+      const hitR = 70 * star.scale;
+      if (dist(mx, my, star.sx, star.sy) < hitR) {
+        window.open(star.social.url, "_blank", "noopener,noreferrer");
+        return;
+      }
+    }
+  });
+
+  function drawTrail(star) {
+    const pts = star.trail;
+    if (pts.length < 2) return;
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    for (let i = 1; i < pts.length; i++) {
+      const p0 = pts[i-1], p1 = pts[i], p2 = pts[i+1] || p1;
+      const mx1 = (p0.x+p1.x)/2, my1 = (p0.y+p1.y)/2;
+      const mx2 = (p1.x+p2.x)/2, my2 = (p1.y+p2.y)/2;
+      const t = i / pts.length;
+      const depthFade = clamp((p1.scale - 0.45) / 0.8, 0.25, 1);
+      const alpha = t * 0.40 * depthFade;
+      const w = (0.4 + t * 2.2) * p1.scale;
+      ctx.strokeStyle = `rgba(255,255,255,${alpha})`;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.moveTo(mx1,my1);
+      if (i === pts.length - 1) ctx.lineTo(p1.x,p1.y);
+      else ctx.quadraticCurveTo(p1.x,p1.y,mx2,my2);
+      ctx.stroke();
+    }
+  }
+
+  function drawStarCore(star, alpha) {
+    if (alpha <= 0.01) return;
+    const s = star.scale;
+    const r = star.size * s;
+    const pulse = glowPulse * 18 * s;
+    const glow = (12 * s) + pulse;
+
+    const g = ctx.createRadialGradient(star.sx, star.sy, 0, star.sx, star.sy, glow);
+    g.addColorStop(0, `rgba(255,255,255,${0.95*alpha})`);
+    g.addColorStop(0.2, `rgba(255,255,255,${0.35*alpha})`);
+    g.addColorStop(0.55, `rgba(255,255,255,${0.08*alpha})`);
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(star.sx, star.sy, glow, 0, Math.PI*2); ctx.fill();
+
+    ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+    ctx.beginPath(); ctx.arc(star.sx, star.sy, r, 0, Math.PI*2); ctx.fill();
+  }
+
+  function drawParticles(star) {
+    const s = star.scale;
+    for (const p of star.particles) {
+      const px = star.sx + p.x * s;
+      const py = star.sy + p.y * s;
+      const a = p.alpha * (0.65 + star.morph * 0.35);
+      ctx.fillStyle = `rgba(255,255,255,${a})`;
+      ctx.beginPath();
+      ctx.arc(px, py, p.size * s * (0.9 + (1-star.morph)*0.2), 0, Math.PI*2);
+      ctx.fill();
+    }
+  }
+
+  function updateStar(star, t) {
+    const p3 = orbitPos(star.phase, t);
+    star.x = p3.x; star.y = p3.y; star.z = p3.z;
+    const proj = project(p3.x, p3.y, p3.z);
+    star.sx = proj.x; star.sy = proj.y; star.scale = proj.scale;
+
+    const last = star.trail[star.trail.length - 1];
+    if (!last || dist(last.x,last.y,star.sx,star.sy) >= 1.5) {
+      star.trail.push({ x: star.sx, y: star.sy, scale: star.scale });
+      if (star.trail.length > 90) star.trail.shift();
+    }
+
+    const d = dist(mouse.x, mouse.y, star.sx, star.sy);
+    star.hover = mouse.active && d < 90 * star.scale;
+    const targetMorph = star.hover ? 1 : 0;
+    star.morph = lerp(star.morph, targetMorph, star.hover ? 0.085 : 0.06);
+
+    const m = ease(star.morph);
+    // when morphed, gently drift the whole text to stay centered; particles go to text targets
+    for (const p of star.particles) {
+      const tx = lerp(p.hx, p.tx, m);
+      const ty = lerp(p.hy, p.ty, m);
+      // slight organic lag
+      const follow = 0.14 - p.lag * 0.4;
+      p.x = lerp(p.x, tx, clamp(follow, 0.06, 0.16));
+      p.y = lerp(p.y, ty, clamp(follow, 0.06, 0.16));
+    }
+  }
+
+  function update(t) {
+    const now = performance.now();
+    if (now - lastPulse > 10000) { glowPulse = 1; lastPulse = now; }
+    if (glowPulse > 0) { glowPulse *= 0.94; if (glowPulse < 0.01) glowPulse = 0; }
+
+    if (!hintShown && now - lastHint > 2200) { hintShown = true; hint.classList.add("show"); }
+    if (hintShown && stars.some(s => s.hover)) hint.classList.remove("show");
+
+    for (const star of stars) updateStar(star, t);
+    stars.sort((a,b) => a.scale - b.scale);
+  }
+
+  function frame(t) {
+    update(t);
+    ctx.fillStyle = "rgba(0,0,0,0.22)";
+    ctx.fillRect(0,0,width,height);
+
+    for (const star of stars) drawTrail(star);
+
+    // draw far to near
+    for (const star of stars) {
+      const coreAlpha = 1 - ease(star.morph) * 0.9;
+      drawStarCore(star, coreAlpha);
+      if (star.morph > 0.01) drawParticles(star);
+    }
+  }
+
+  function refreshCursor() {
+    let over = false;
+    if (mouse.active) {
+      for (const star of stars) {
+        if (dist(mouse.x, mouse.y, star.sx, star.sy) < 90 * star.scale) over = true;
+      }
+    }
+    canvas.style.cursor = over ? "pointer" : "crosshair";
+  }
+  window.addEventListener("mousemove", refreshCursor);
+
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0,0,width,height);
+
+  let lastTs = 0;
+  function tick(t) {
+    if (t - lastTs < 14) { requestAnimationFrame(tick); return; }
+    lastTs = t;
+    frame(t);
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+  setInterval(() => { if (performance.now() - lastTs > 120) frame(performance.now()); }, 80);
+})();
+
+  </script>
+</body>
+</html>
