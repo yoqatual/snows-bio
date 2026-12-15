@@ -508,6 +508,8 @@ canvas {
     return [p[1], p[2]];
   }
 
+  const HITS = [1.0, 1.32, 1.64, 2.26, 2.58, 2.9, 3.52, 3.84, 4.16, 4.48];   // bass hits, in song seconds
+  const BEAT_OFFSET = 0;   // seconds: 0.1 = heart beats later, -0.1 = earlier
   let start, raf, shards, done = false, playing = false;
   const song = new Audio("Why.m4a");
   song.preload = "auto";
@@ -529,10 +531,10 @@ canvas {
     const blink = ease(11.0, 11.2, t);
     const open = ease(0.3, 1.3, t) * (1 - blink);
     const unit = Math.min(W * 0.4, H * 0.62);
-    const beat = [4.63, 5.89, 7.16].reduce((sum, b) => sum + Math.exp(-((t - b) ** 2) * 30), 0);
+    const beat = HITS.reduce((sum, b) => { const d = t - 3.3 - b - BEAT_OFFSET; return sum + (d < 0 ? Math.exp(-d * d * 900) : Math.exp(-d * 11)); }, 0);
     const s = Math.min(W, H) * 0.2 * (1 + beat * 0.14);
     const split = ease(8.38, 9.0, t), fall = 0;
-    const hA = t < 9.0 ? ease(4.2, 4.6, t) : 0;
+    const hA = t < 9.0 ? ease(3.9, 4.25, t) : 0;
 
     g.clearRect(0, 0, W, H);
     g.fillStyle = `rgba(0,0,0,${1 - ease(11.6, 12.9, t)})`; g.fillRect(0, 0, W, H);
@@ -591,32 +593,3 @@ canvas {
     if (done) return;
     done = true;
     cancelAnimationFrame(raf);
-    removeEventListener("resize", size);
-    box.style.opacity = 0;
-    box.style.pointerEvents = "none";
-    setTimeout(() => box.remove(), 1000);
-  }
-  // stop clicks during the intro from opening links on the page underneath
-  box.addEventListener("click", e => e.stopPropagation());
-  addEventListener("resize", size);
-
-  // browsers only allow sound after a click
-  box.style.background = "#000";
-  const enter = document.createElement("div");
-  enter.textContent = "click to enter";
-  enter.style.cssText = "position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:100000;color:#aaa;font-size:13px;letter-spacing:.2em;cursor:pointer";
-  document.body.appendChild(enter);
-  enter.addEventListener("click", e => {
-    e.stopPropagation();
-    enter.remove();
-    song.muted = true;   // unlock audio now, play it later
-    song.play().then(() => { if (!playing) { song.pause(); song.currentTime = 0; } song.muted = false; })
-      .catch(() => { song.muted = false; });
-    g.fillStyle = "#000"; g.fillRect(0, 0, W, H);   // no flash of the page behind
-    box.style.background = "";
-    raf = requestAnimationFrame(frame);
-  });
-})();
-  </script>
-</body>
-</html>
