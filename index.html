@@ -198,7 +198,7 @@ canvas {
     };
   }
 
-  const stars = [
+  const stars = window.introStars = [
     makeStar(SOCIALS[0], 0),
     makeStar(SOCIALS[1], (Math.PI * 2) / 3),
     makeStar(SOCIALS[2], (Math.PI * 4) / 3)
@@ -387,16 +387,209 @@ canvas {
   ctx.fillRect(0,0,width,height);
 
   let lastTs = 0;
+
+  function resetTrails() {
+    for (const star of stars) star.trail.length = 0;
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return;
+    resetTrails();
+    lastTs = 0;
+  });
+
   function tick(t) {
+    if (document.hidden) { requestAnimationFrame(tick); return; }
+    if (lastTs && t - lastTs > 200) {
+      resetTrails();
+      lastTs = t;
+      frame(t);
+      requestAnimationFrame(tick);
+      return;
+    }
     if (t - lastTs < 14) { requestAnimationFrame(tick); return; }
     lastTs = t;
     frame(t);
     requestAnimationFrame(tick);
   }
+
   requestAnimationFrame(tick);
-  setInterval(() => { if (performance.now() - lastTs > 120) frame(performance.now()); }, 80);
+  setInterval(() => {
+    if (document.hidden) return;
+    if (performance.now() - lastTs > 120) {
+      resetTrails();
+      frame(performance.now());
+      lastTs = performance.now();
+    }
+  }, 80);
 })();
 
+  </script>
+  <script>
+// Eye intro for snows.rest.
+(function playIntro() {
+  "use strict";
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+  const box = document.createElement("canvas");
+  box.style.cssText = "position:fixed;inset:0;width:100%;height:100%;z-index:99999;transition:opacity .9s;cursor:default";
+  document.body.appendChild(box);
+  const g = box.getContext("2d");
+  const CHARS = " .`:-~=+*cxoahkbdpqwmZO0QLCJUYX#MW&8%B@$";
+  let W, H, cw, ch;
+  function size() {
+    const d = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    box.width = W * d; box.height = H * d;
+    g.setTransform(d, 0, 0, d, 0, 0);
+    ch = Math.max(8, Math.min(14, W / 90)); cw = ch * 0.6;
+    g.font = `${ch}px ui-monospace, Menlo, Consolas, monospace`;
+    g.textBaseline = "top";
+  }
+  size();
+
+  const clamp = v => Math.max(0, Math.min(1, v));
+  const ease = (a, b, t) => { const x = clamp((t - a) / (b - a)); return x * x * (3 - 2 * x); };
+  const hash = (x, y) => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); };
+
+  // brightness (0..1) of the eye at world point x,y
+  function eye(x, y, lx, ly, open, t) {
+    if (Math.abs(x) > 1.25) return 0;
+    const arch = Math.max(0, 1 - x * x);
+    const top = -0.52 * arch * open + 0.08 * (1 - open) * arch;
+    const bot = 0.42 * arch * open + 0.08 * (1 - open) * arch;
+    // lids and lashes
+    if (Math.abs(x) <= 1) {
+      if (Math.abs(y - top) < 0.035) return 0.85;
+      if (Math.abs(y - bot) < 0.022) return 0.5;
+      const lash = top - y;
+      if (lash > 0 && lash < 0.2 * (0.4 + arch) && Math.sin((x - lash * x * 1.4) * 48) > 0.55)
+        return 0.6 * (1 - lash * 3);
+      const crease = top - 0.22 * arch - 0.08;
+      if (Math.abs(y - crease) < 0.018) return 0.28 * arch;
+    }
+    if (y < top || y > bot || Math.abs(x) > 1) return 0;
+    const dx = x - lx, dy = y - ly, r = Math.hypot(dx, dy), shade = clamp((y - top) * 5 + 0.35);
+    if (Math.hypot(dx + 0.12, dy + 0.13) < 0.065) return 1;      // glint
+    if (r < 0.15) return 0;                                      // pupil
+    if (r < 0.4) {
+      const a = Math.atan2(dy, dx);
+      const fibre = Math.sin(a * 34 + Math.sin(r * 30 + t) * 2) * 0.5 + 0.5;
+      return (r > 0.36 ? 0.22 : 0.28 + fibre * 0.55 * (1 - (r - 0.15) * 1.6)) * shade;
+    }
+    return (0.2 - Math.abs(x) * 0.08) * shade;                   // white of the eye
+  }
+
+  // 0 = outside, 1 = left half, 2 = right half
+  function heart(px, py, split, fall, s) {
+    for (const side of [-1, 1]) {
+      const a = -side * split * 0.35;
+      const qx = px - side * split * s * 0.45, qy = py - fall * s * 0.5;
+      const x = (qx * Math.cos(a) - qy * Math.sin(a)) / s;
+      const y = -(qx * Math.sin(a) + qy * Math.cos(a)) / s;
+      const crack = 0.14 * (Math.abs((((y * 2.6) % 2) + 2) % 2 - 1) * 2 - 1);
+      if ((x - crack) * side < 0) continue;
+      const k = x * x + y * y - 1;
+      if (k * k * k - x * x * y * y * y < 0) return side < 0 ? 1 : 2;
+    }
+    return 0;
+  }
+
+  // gaze keyframes: time, x, y
+  const LOOK = [[0, 0, 0], [1.5, 0, 0], [1.9, -0.22, 0], [2.5, 0.22, -0.04], [3.1, 0, 0]];
+  function gaze(t) {
+    let p = LOOK[0];
+    for (const k of LOOK) {
+      if (t < k[0]) { const e = ease(k[0] - 0.3, k[0], t); return [p[1] + (k[1] - p[1]) * e, p[2] + (k[2] - p[2]) * e]; }
+      p = k;
+    }
+    return [p[1], p[2]];
+  }
+
+  let start, raf, shards, done = false;
+  function frame(now) {
+    start ??= now;
+    const t = (now - start) / 1000;
+    const [lx, ly] = gaze(t);
+    const zoomAmt = ease(3.3, 4.7, t) - ease(9.1, 10.1, t);
+    const z = Math.pow(16, zoomAmt);
+    const blink = ease(10.4, 10.6, t);
+    const open = ease(0.3, 1.3, t) * (1 - blink);
+    const unit = Math.min(W * 0.4, H * 0.62);
+    const beat = Math.exp(-((t - 5.4) ** 2) * 18) + Math.exp(-((t - 6.6) ** 2) * 18);
+    const s = Math.min(W, H) * 0.2 * (1 + beat * 0.14);
+    const split = ease(7.4, 8.4, t), fall = 0;
+    const hA = t < 8.4 ? ease(4.5, 5.0, t) : 0;
+
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = `rgba(0,0,0,${1 - ease(11.0, 12.3, t)})`; g.fillRect(0, 0, W, H);
+    if (beat > 0.02 && t < 8) {   // red glow around the edges on each beat
+      const glow = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.hypot(W, H) / 2);
+      glow.addColorStop(0, "rgba(200,0,30,0)");
+      glow.addColorStop(1, `rgba(200,0,30,${beat * 0.5})`);
+      g.fillStyle = glow; g.fillRect(0, 0, W, H);
+    }
+    if (!shards && t >= 8.4) {   // turn the broken heart into loose pieces
+      shards = [];
+      for (let y = 0; y < H; y += ch)
+        for (let x = 0; x < W; x += cw)
+          if (heart(x - W / 2, y - H / 2, 1, 0, s) && Math.random() < 0.6)
+            shards.push({ x, y, dx: (x - W / 2) * Math.random() * 0.8, dy: (y - H / 2) * Math.random() * 0.8,
+              jx: (Math.random() - 0.5) * 24, jy: (Math.random() - 0.5) * 24, lag: Math.random() * 0.4,
+              c: ".+*:"[Math.random() * 4 | 0] });
+    }
+    for (let row = 0; row * ch < H; row++) {
+      for (let col = 0; col * cw < W; col++) {
+        const x = col * cw, y = row * ch, px = x - W / 2, py = y - H / 2;
+        const n = hash(col, row);
+        if (hA > 0) {
+          // some pieces crumble away and drop
+          const drop = fall * s * 2.5 * hash(col, 7);
+          const half = heart(px, py - drop, split, fall, s);
+          if (half && n > fall * 0.7) {
+            const lit = clamp(0.85 - Math.hypot(px / s + 0.45, py / s + 0.45) * 0.3 + n * 0.25);
+            g.fillStyle = `rgba(${200 + lit * 55 | 0},${lit * 40 | 0},${30 + lit * 40 | 0},${hA})`;
+            g.fillText(CHARS[8 + (lit * (CHARS.length - 9) | 0)], x, y);
+            continue;
+          }
+        }
+        let v = eye((px / unit) / z, (py / unit) / z, lx, ly, open, t);
+        if (v <= 0.02) continue;
+        v *= 1 - ease(10.6, 11.0, t);
+        if (v <= 0.02) continue;
+        v = clamp(v + (hash(col + (t * 6 | 0), row) - 0.5) * 0.12);
+        const c = 50 + v * 190 | 0;
+        g.fillStyle = `rgb(${c},${c},${c + 8})`;
+        g.fillText(CHARS[v * (CHARS.length - 1) | 0], x, y);
+      }
+    }
+    if (shards) shards.forEach((p, i) => {
+      const burst = ease(8.4, 10.4, t), fly = ease(10.5 + p.lag, 11.9 + p.lag, t), white = ease(9.8, 11.4, t);
+      const star = window.introStars?.[i % 3] ?? { sx: W / 2, sy: H / 2 };
+      const x = p.x + p.dx * burst, y = p.y + p.dy * burst;
+      g.fillStyle = `rgb(255,${30 + white * 225 | 0},${50 + white * 205 | 0})`;
+      g.fillText(p.c, x + (star.sx + p.jx - x) * fly, y + (star.sy + p.jy - y) * fly);
+    });
+    if (t > 12.4) return end();
+    raf = requestAnimationFrame(frame);
+  }
+
+  function end() {
+    if (done) return;
+    done = true;
+    cancelAnimationFrame(raf);
+    removeEventListener("resize", size);
+    box.style.opacity = 0;
+    box.style.pointerEvents = "none";
+    setTimeout(() => box.remove(), 1000);
+  }
+  // stop clicks during the intro from opening links on the page underneath
+  box.addEventListener("click", e => e.stopPropagation());
+  addEventListener("resize", size);
+  raf = requestAnimationFrame(frame);
+})();
   </script>
 </body>
 </html>
