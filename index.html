@@ -593,3 +593,30 @@ canvas {
     cancelAnimationFrame(raf);
     removeEventListener("resize", size);
     box.style.opacity = 0;
+    box.style.pointerEvents = "none";
+    setTimeout(() => box.remove(), 1000);
+  }
+  // stop clicks during the intro from opening links on the page underneath
+  box.addEventListener("click", e => e.stopPropagation());
+  addEventListener("resize", size);
+
+  // browsers only allow sound after a click
+  box.style.background = "#000";
+  const enter = document.createElement("div");
+  enter.textContent = "click to enter";
+  enter.style.cssText = "position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:100000;color:#aaa;font-size:13px;letter-spacing:.2em;cursor:pointer";
+  document.body.appendChild(enter);
+  enter.addEventListener("click", e => {
+    e.stopPropagation();
+    enter.remove();
+    song.muted = true;   // unlock audio now, play it later
+    song.play().then(() => { if (!playing) { song.pause(); song.currentTime = 0; } song.muted = false; })
+      .catch(() => { song.muted = false; });
+    g.fillStyle = "#000"; g.fillRect(0, 0, W, H);   // no flash of the page behind
+    box.style.background = "";
+    raf = requestAnimationFrame(frame);
+  });
+})();
+  </script>
+</body>
+</html>
