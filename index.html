@@ -508,30 +508,41 @@ canvas {
     return [p[1], p[2]];
   }
 
-  let start, raf, shards, done = false;
+  let start, raf, shards, done = false, playing = false;
+  const song = new Audio("Why.m4a");
+  song.preload = "auto";
+  const tag = document.createElement("div");
+  tag.textContent = "why ~ h4teboy";
+  tag.style.cssText = "position:fixed;top:16px;left:18px;z-index:100001;font-size:11px;letter-spacing:.18em;color:rgba(255,255,255,.55);opacity:0;transition:opacity .8s;pointer-events:none";
+  document.body.appendChild(tag);
   function frame(now) {
     start ??= now;
-    const t = (now - start) / 1000;
+    let t = (now - start) / 1000;
+    if (t >= 3.3 && !playing) {   // song starts as the zoom starts
+      playing = true;
+      song.play().then(() => { tag.style.opacity = 1; }).catch(() => {});
+    }
+    if (playing && song.currentTime > 0 && !song.paused) t = 3.3 + song.currentTime;   // stay in sync
     const [lx, ly] = gaze(t);
-    const zoomAmt = ease(3.3, 4.7, t) - ease(9.1, 10.1, t);
+    const zoomAmt = ease(3.3, 4.7, t) - ease(9.7, 10.7, t);
     const z = Math.pow(16, zoomAmt);
-    const blink = ease(10.4, 10.6, t);
+    const blink = ease(11.0, 11.2, t);
     const open = ease(0.3, 1.3, t) * (1 - blink);
     const unit = Math.min(W * 0.4, H * 0.62);
-    const beat = Math.exp(-((t - 5.4) ** 2) * 18) + Math.exp(-((t - 6.6) ** 2) * 18);
+    const beat = [4.63, 5.89, 7.16].reduce((sum, b) => sum + Math.exp(-((t - b) ** 2) * 30), 0);
     const s = Math.min(W, H) * 0.2 * (1 + beat * 0.14);
-    const split = ease(7.4, 8.4, t), fall = 0;
-    const hA = t < 8.4 ? ease(4.5, 5.0, t) : 0;
+    const split = ease(8.38, 9.0, t), fall = 0;
+    const hA = t < 9.0 ? ease(4.2, 4.6, t) : 0;
 
     g.clearRect(0, 0, W, H);
-    g.fillStyle = `rgba(0,0,0,${1 - ease(11.0, 12.3, t)})`; g.fillRect(0, 0, W, H);
-    if (beat > 0.02 && t < 8) {   // red glow around the edges on each beat
+    g.fillStyle = `rgba(0,0,0,${1 - ease(11.6, 12.9, t)})`; g.fillRect(0, 0, W, H);
+    if (beat > 0.02 && t < 8.3) {   // red glow around the edges on each beat
       const glow = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.hypot(W, H) / 2);
       glow.addColorStop(0, "rgba(200,0,30,0)");
       glow.addColorStop(1, `rgba(200,0,30,${beat * 0.5})`);
       g.fillStyle = glow; g.fillRect(0, 0, W, H);
     }
-    if (!shards && t >= 8.4) {   // turn the broken heart into loose pieces
+    if (!shards && t >= 9.0) {   // turn the broken heart into loose pieces
       shards = [];
       for (let y = 0; y < H; y += ch)
         for (let x = 0; x < W; x += cw)
@@ -557,7 +568,7 @@ canvas {
         }
         let v = eye((px / unit) / z, (py / unit) / z, lx, ly, open, t);
         if (v <= 0.02) continue;
-        v *= 1 - ease(10.6, 11.0, t);
+        v *= 1 - ease(11.2, 11.6, t);
         if (v <= 0.02) continue;
         v = clamp(v + (hash(col + (t * 6 | 0), row) - 0.5) * 0.12);
         const c = 50 + v * 190 | 0;
@@ -566,13 +577,13 @@ canvas {
       }
     }
     if (shards) shards.forEach((p, i) => {
-      const burst = ease(8.4, 10.4, t), fly = ease(10.5 + p.lag, 11.9 + p.lag, t), white = ease(9.8, 11.4, t);
+      const burst = ease(9.0, 11.0, t), fly = ease(11.1 + p.lag, 12.5 + p.lag, t), white = ease(10.4, 12.0, t);
       const star = window.introStars?.[i % 3] ?? { sx: W / 2, sy: H / 2 };
       const x = p.x + p.dx * burst, y = p.y + p.dy * burst;
       g.fillStyle = `rgb(255,${30 + white * 225 | 0},${50 + white * 205 | 0})`;
       g.fillText(p.c, x + (star.sx + p.jx - x) * fly, y + (star.sy + p.jy - y) * fly);
     });
-    if (t > 12.4) return end();
+    if (t > 13.0) return end();
     raf = requestAnimationFrame(frame);
   }
 
@@ -582,14 +593,3 @@ canvas {
     cancelAnimationFrame(raf);
     removeEventListener("resize", size);
     box.style.opacity = 0;
-    box.style.pointerEvents = "none";
-    setTimeout(() => box.remove(), 1000);
-  }
-  // stop clicks during the intro from opening links on the page underneath
-  box.addEventListener("click", e => e.stopPropagation());
-  addEventListener("resize", size);
-  raf = requestAnimationFrame(frame);
-})();
-  </script>
-</body>
-</html>
