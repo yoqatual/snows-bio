@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>snows.rest</title>
+  <meta name="description" content="snow">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+:root {
+  --bg: #000;
+  --text: #f2f2f2;
+  --muted: #8a8a8a;
+  --dim: #4f4f4f;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Space Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+body {
+  position: fixed;
+  inset: 0;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+
+#watermark {
+  position: fixed;
+  right: 18px;
+  bottom: 16px;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: lowercase;
+  color: rgba(255, 255, 255, 0.28);
+  user-select: none;
+  pointer-events: none;
+  z-index: 2;
+}
+
+#hint {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: lowercase;
+  color: rgba(255, 255, 255, 0);
+  user-select: none;
+  pointer-events: none;
+  z-index: 2;
+  transition: color 0.6s ease;
+}
+
+#hint.show {
+  color: rgba(255, 255, 255, 0.22);
+}
+
+  </style>
+  <link rel="icon" href="cat.png">
+</head>
+<body>
+  <canvas id="scene" aria-label="interactive star field" role="img"></canvas>
+
+  <div id="hint" aria-hidden="true">click a star</div>
+
+  <div id="watermark">snow</div>
+
+  <script>
+(() => {
+  "use strict";
+
+  const SOCIALS = [
+    { label: "discord", handle: "@v98x", url: "https://discord.com/users/1453556642296627355" },
+    { label: "github",  handle: "snowy-xyz", url: "https://github.com/snowy-xyz" },
+    { label: "spotify", handle: "playlist", url: "https://open.spotify.com/playlist/4abuxN3ZRpQfb9uuADgdFk?si=BT_32bhQTyeNWhTKV9xg-g" }
+  ];
+
+  const canvas = document.getElementById("scene");
+  const hint = document.getElementById("hint");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+
+  let width = 0, height = 0, dpr = 1, cx = 0, cy = 0;
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cx = width / 2;
+    cy = height / 2;
+  }
+  resize();
+  window.addEventListener("resize", resize);
+
+  const mouse = { x: -9999, y: -9999, active: false };
+  let zoom = 1;
+  const MIN_ZOOM = 0.55, MAX_ZOOM = 2.8;
+  let glowPulse = 0, lastPulse = performance.now();
+  let hintShown = false, lastHint = performance.now();
+
+  const FOV = 620;
+  const BASE_RADIUS = 170;
+  const TILT = 0.62;
+  const SPIN = 0.00018;
+  const ORBIT_SPEED = 0.00055;
+
+  function clamp(v,a,b){ return Math.max(a, Math.min(b,v)); }
+  function lerp(a,b,t){ return a + (b-a)*t; }
+  function dist(ax,ay,bx,by){ return Math.hypot(ax-bx, ay-by); }
+  function ease(t){ t = clamp(t,0,1); return t*t*(3-2*t); }
+
+  function sampleTextPoints(text, fontSize, step) {
+    const off = document.createElement("canvas");
+    const o = off.getContext("2d");
+    o.font = `700 ${fontSize}px "Space Mono", ui-monospace, monospace`;
+    const metrics = o.measureText(text);
+    const w = Math.ceil(metrics.width + 20);
+    const h = Math.ceil(fontSize * 1.6);
+    off.width = w;
+    off.height = h;
+    o.font = `700 ${fontSize}px "Space Mono", ui-monospace, monospace`;
+    o.fillStyle = "#fff";
+    o.textBaseline = "middle";
+    o.fillText(text, 10, h/2);
+    const data = o.getImageData(0,0,w,h).data;
+    const pts = [];
+    for (let y = 0; y < h; y += step) {
+      for (let x = 0; x < w; x += step) {
+        const i = (y*w + x) * 4;
+        if (data[i+3] > 120) {
+          pts.push({ x: x - w/2, y: y - h/2 });
+        }
+      }
+    }
+    return pts;
+  }
+
+  function makeStar(social, phase) {
+    const targets = sampleTextPoints(social.label, 28, 3);
+    // cap points for perf
+    const maxPts = 180;
+    let pts = targets;
+    if (pts.length > maxPts) {
+      const stride = pts.length / maxPts;
+      pts = [];
+      for (let i=0; i<maxPts; i++) pts.push(targets[Math.floor(i*stride)]);
+    }
+    const particles = pts.map((p, i) => {
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.random() * 10 + 2;
+      return {
+        // home offset (around star core)
+        hx: Math.cos(a) * r,
+        hy: Math.sin(a) * r * 0.7,
+        // target offset (text shape)
+        tx: p.x,
+        ty: p.y,
+        // current offset
+        x: Math.cos(a) * r,
+        y: Math.sin(a) * r * 0.7,
+        // a bit of individual lag
+        lag: Math.random() * 0.12,
+        size: Math.random() * 1.1 + 0.7,
+        alpha: Math.random() * 0.25 + 0.75
+      };
+    });
+    return {
+      social, phase,
+      x:0,y:0,z:0, sx:0,sy:0,scale:1,
+      trail: [],
+      particles,
+      morph: 0,
+      hover: false
+    };
+  }
+
+  const stars = window.introStars = [
+    makeStar(SOCIALS[0], 0),
+    makeStar(SOCIALS[1], (Math.PI * 2) / 3),
+    makeStar(SOCIALS[2], (Math.PI * 4) / 3)
+  ];
+
+  function project(x,y,z){
+    const zSoft = z * 0.35;
+    const depth = FOV + zSoft;
+    const s = FOV / Math.max(120, depth);
+    return { x: cx + x*s, y: cy + y*s, scale: s, depth };
+  }
+
+  function orbitPos(phase, t) {
+    const a = phase + t * ORBIT_SPEED;
+    const spin = t * SPIN;
+    const r = BASE_RADIUS * zoom;
+    let x = Math.cos(a) * r;
+    let y = Math.sin(a) * r * 0.34;
+    let z = Math.sin(a) * r;
+
+    const cosT = Math.cos(TILT), sinT = Math.sin(TILT);
+    let y2 = y*cosT - z*sinT;
+    let z2 = y*sinT + z*cosT;
+    y = y2; z = z2;
+
+    const cosS = Math.cos(spin), sinS = Math.sin(spin);
+    const x2 = x*cosS + z*sinS;
+    const z3 = -x*sinS + z*cosS;
+    return { x: x2, y, z: z3 };
+  }
+
+  // input
+  window.addEventListener("mousemove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.active = true; });
+  window.addEventListener("mouseleave", () => { mouse.active = false; mouse.x = -9999; mouse.y = -9999; });
+  window.addEventListener("touchstart", (e) => { if (e.touches.length===1){ mouse.x=e.touches[0].clientX; mouse.y=e.touches[0].clientY; mouse.active=true; } }, {passive:true});
+  window.addEventListener("touchmove", (e) => { if (e.touches.length===1){ mouse.x=e.touches[0].clientX; mouse.y=e.touches[0].clientY; mouse.active=true; } }, {passive:true});
+  window.addEventListener("touchend", () => { mouse.active=false; pinchDist=null; }, {passive:true});
+
+  window.addEventListener("wheel", (e) => { e.preventDefault(); zoom = clamp(zoom * (e.deltaY < 0 ? 1.08 : 0.92), MIN_ZOOM, MAX_ZOOM); }, {passive:false});
+  let pinchDist = null;
+  window.addEventListener("touchmove", (e) => {
+    if (e.touches.length === 2) {
+      e.preventDefault();
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const d = Math.hypot(dx, dy);
+      if (pinchDist !== null) zoom = clamp(zoom * (d / pinchDist), MIN_ZOOM, MAX_ZOOM);
+      pinchDist = d;
+    }
+  }, {passive:false});
+  window.addEventListener("dblclick", () => { zoom = 1; });
+
+  window.addEventListener("click", (e) => {
+    const mx = e.clientX, my = e.clientY;
+    for (const star of stars) {
+      const hitR = 70 * star.scale;
+      if (dist(mx, my, star.sx, star.sy) < hitR) {
+        window.open(star.social.url, "_blank", "noopener,noreferrer");
+        return;
+      }
+    }
+  });
+
+  function drawTrail(star) {
+    const pts = star.trail;
+    if (pts.length < 2) return;
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    for (let i = 1; i < pts.length; i++) {
+      const p0 = pts[i-1], p1 = pts[i], p2 = pts[i+1] || p1;
+      const mx1 = (p0.x+p1.x)/2, my1 = (p0.y+p1.y)/2;
+      const mx2 = (p1.x+p2.x)/2, my2 = (p1.y+p2.y)/2;
+      const t = i / pts.length;
+      const depthFade = clamp((p1.scale - 0.45) / 0.8, 0.25, 1);
+      const alpha = t * 0.40 * depthFade;
+      const w = (0.4 + t * 2.2) * p1.scale;
+      ctx.strokeStyle = `rgba(255,255,255,${alpha})`;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.moveTo(mx1,my1);
+      if (i === pts.length - 1) ctx.lineTo(p1.x,p1.y);
+      else ctx.quadraticCurveTo(p1.x,p1.y,mx2,my2);
+      ctx.stroke();
+    }
+  }
+
+  function drawStarCore(star, alpha) {
+    if (alpha <= 0.01) return;
+    const s = star.scale;
+    const r = star.size * s;
+    const pulse = glowPulse * 18 * s;
+    const glow = (12 * s) + pulse;
+
+    const g = ctx.createRadialGradient(star.sx, star.sy, 0, star.sx, star.sy, glow);
+    g.addColorStop(0, `rgba(255,255,255,${0.95*alpha})`);
+    g.addColorStop(0.2, `rgba(255,255,255,${0.35*alpha})`);
+    g.addColorStop(0.55, `rgba(255,255,255,${0.08*alpha})`);
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(star.sx, star.sy, glow, 0, Math.PI*2); ctx.fill();
+
+    ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+    ctx.beginPath(); ctx.arc(star.sx, star.sy, r, 0, Math.PI*2); ctx.fill();
+  }
+
+  function drawParticles(star) {
+    const s = star.scale;
+    for (const p of star.particles) {
+      const px = star.sx + p.x * s;
+      const py = star.sy + p.y * s;
+      const a = p.alpha * (0.65 + star.morph * 0.35);
+      ctx.fillStyle = `rgba(255,255,255,${a})`;
+      ctx.beginPath();
+      ctx.arc(px, py, p.size * s * (0.9 + (1-star.morph)*0.2), 0, Math.PI*2);
+      ctx.fill();
+    }
+  }
+
+  function updateStar(star, t) {
+    const p3 = orbitPos(star.phase, t);
+    star.x = p3.x; star.y = p3.y; star.z = p3.z;
+    const proj = project(p3.x, p3.y, p3.z);
+    star.sx = proj.x; star.sy = proj.y; star.scale = proj.scale;
+
+    const last = star.trail[star.trail.length - 1];
+    if (!last || dist(last.x,last.y,star.sx,star.sy) >= 1.5) {
+      star.trail.push({ x: star.sx, y: star.sy, scale: star.scale });
+      if (star.trail.length > 90) star.trail.shift();
+    }
+
+    const d = dist(mouse.x, mouse.y, star.sx, star.sy);
+    star.hover = mouse.active && d < 90 * star.scale;
+    const targetMorph = star.hover ? 1 : 0;
+    star.morph = lerp(star.morph, targetMorph, star.hover ? 0.085 : 0.06);
+
+    const m = ease(star.morph);
+    // when morphed, gently drift the whole text to stay centered; particles go to text targets
+    for (const p of star.particles) {
+      const tx = lerp(p.hx, p.tx, m);
+      const ty = lerp(p.hy, p.ty, m);
+      // slight organic lag
+      const follow = 0.14 - p.lag * 0.4;
+      p.x = lerp(p.x, tx, clamp(follow, 0.06, 0.16));
+      p.y = lerp(p.y, ty, clamp(follow, 0.06, 0.16));
+    }
+  }
+
+  function update(t) {
+    const now = performance.now();
+    if (now - lastPulse > 10000) { glowPulse = 1; lastPulse = now; }
+    if (glowPulse > 0) { glowPulse *= 0.94; if (glowPulse < 0.01) glowPulse = 0; }
+
+    if (!hintShown && now - lastHint > 2200) { hintShown = true; hint.classList.add("show"); }
+    if (hintShown && stars.some(s => s.hover)) hint.classList.remove("show");
+
+    for (const star of stars) updateStar(star, t);
+    stars.sort((a,b) => a.scale - b.scale);
+  }
+
+  function frame(t) {
+    update(t);
+    ctx.fillStyle = "rgba(0,0,0,0.22)";
+    ctx.fillRect(0,0,width,height);
+
+    for (const star of stars) drawTrail(star);
+
+    // draw far to near
+    for (const star of stars) {
+      const coreAlpha = 1 - ease(star.morph) * 0.9;
+      drawStarCore(star, coreAlpha);
+      if (star.morph > 0.01) drawParticles(star);
+    }
+  }
+
+  function refreshCursor() {
+    let over = false;
+    if (mouse.active) {
+      for (const star of stars) {
+        if (dist(mouse.x, mouse.y, star.sx, star.sy) < 90 * star.scale) over = true;
+      }
+    }
+    canvas.style.cursor = over ? "pointer" : "crosshair";
+  }
+  window.addEventListener("mousemove", refreshCursor);
+
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0,0,width,height);
+
+  let lastTs = 0;
+
+  function resetTrails() {
+    for (const star of stars) star.trail.length = 0;
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return;
+    resetTrails();
+    lastTs = 0;
+  });
+
+  function tick(t) {
+    if (document.hidden) { requestAnimationFrame(tick); return; }
+    if (lastTs && t - lastTs > 200) {
+      resetTrails();
+      lastTs = t;
+      frame(t);
+      requestAnimationFrame(tick);
+      return;
+    }
+    if (t - lastTs < 14) { requestAnimationFrame(tick); return; }
+    lastTs = t;
+    frame(t);
+    requestAnimationFrame(tick);
+  }
+
+  requestAnimationFrame(tick);
+  setInterval(() => {
+    if (document.hidden) return;
+    if (performance.now() - lastTs > 120) {
+      resetTrails();
+      frame(performance.now());
+      lastTs = performance.now();
+    }
+  }, 80);
+})();
+
+  </script>
+  <script>
+// Eye intro for snows.rest.
+(function playIntro() {
+  "use strict";
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+  const box = document.createElement("canvas");
+  box.style.cssText = "position:fixed;inset:0;width:100%;height:100%;z-index:99999;transition:opacity .9s;cursor:default";
+  document.body.appendChild(box);
+  const g = box.getContext("2d");
+  const CHARS = " .`:-~=+*cxoahkbdpqwmZO0QLCJUYX#MW&8%B@$";
+  let W, H, cw, ch;
+  function size() {
+    const d = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    box.width = W * d; box.height = H * d;
+    g.setTransform(d, 0, 0, d, 0, 0);
+    ch = Math.max(8, Math.min(14, W / 90)); cw = ch * 0.6;
+    g.font = `${ch}px ui-monospace, Menlo, Consolas, monospace`;
+    g.textBaseline = "top";
+  }
+  size();
+
+  const clamp = v => Math.max(0, Math.min(1, v));
+  const ease = (a, b, t) => { const x = clamp((t - a) / (b - a)); return x * x * (3 - 2 * x); };
+  const hash = (x, y) => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); };
+
+  // brightness (0..1) of the eye at world point x,y
+  function eye(x, y, lx, ly, open, t) {
+    if (Math.abs(x) > 1.25) return 0;
+    const arch = Math.max(0, 1 - x * x);
+    const top = -0.52 * arch * open + 0.08 * (1 - open) * arch;
+    const bot = 0.42 * arch * open + 0.08 * (1 - open) * arch;
+    // lids and lashes
+    if (Math.abs(x) <= 1) {
+      if (Math.abs(y - top) < 0.035) return 0.85;
+      if (Math.abs(y - bot) < 0.022) return 0.5;
+      const lash = top - y;
+      if (lash > 0 && lash < 0.2 * (0.4 + arch) && Math.sin((x - lash * x * 1.4) * 48) > 0.55)
+        return 0.6 * (1 - lash * 3);
+      const crease = top - 0.22 * arch - 0.08;
+      if (Math.abs(y - crease) < 0.018) return 0.28 * arch;
+    }
+    if (y < top || y > bot || Math.abs(x) > 1) return 0;
+    const dx = x - lx, dy = y - ly, r = Math.hypot(dx, dy), shade = clamp((y - top) * 5 + 0.35);
+    if (Math.hypot(dx + 0.12, dy + 0.13) < 0.065) return 1;      // glint
+    if (r < 0.15) return 0;                                      // pupil
+    if (r < 0.4) {
+      const a = Math.atan2(dy, dx);
+      const fibre = Math.sin(a * 34 + Math.sin(r * 30 + t) * 2) * 0.5 + 0.5;
+      return (r > 0.36 ? 0.22 : 0.28 + fibre * 0.55 * (1 - (r - 0.15) * 1.6)) * shade;
+    }
+    return (0.2 - Math.abs(x) * 0.08) * shade;                   // white of the eye
+  }
+
+  // 0 = outside, 1 = left half, 2 = right half
+  function heart(px, py, split, fall, s) {
+    for (const side of [-1, 1]) {
+      const a = -side * split * 0.35;
+      const qx = px - side * split * s * 0.45, qy = py - fall * s * 0.5;
+      const x = (qx * Math.cos(a) - qy * Math.sin(a)) / s;
+      const y = -(qx * Math.sin(a) + qy * Math.cos(a)) / s;
+      const crack = 0.14 * (Math.abs((((y * 2.6) % 2) + 2) % 2 - 1) * 2 - 1);
+      if ((x - crack) * side < 0) continue;
+      const k = x * x + y * y - 1;
+      if (k * k * k - x * x * y * y * y < 0) return side < 0 ? 1 : 2;
+    }
+    return 0;
+  }
+
+  // gaze keyframes: time, x, y
+  const LOOK = [[0, 0, 0], [1.5, 0, 0], [1.9, -0.22, 0], [2.5, 0.22, -0.04], [3.1, 0, 0]];
+  function gaze(t) {
+    let p = LOOK[0];
+    for (const k of LOOK) {
+      if (t < k[0]) { const e = ease(k[0] - 0.3, k[0], t); return [p[1] + (k[1] - p[1]) * e, p[2] + (k[2] - p[2]) * e]; }
+      p = k;
+    }
+    return [p[1], p[2]];
+  }
+
+  const HITS = [1.0, 1.32, 1.64, 2.26, 2.58, 2.9, 3.52, 3.84, 4.16, 4.48];   // bass hits, in song seconds
+  const BEAT_OFFSET = 0;   // seconds: 0.1 = heart beats later, -0.1 = earlier
+  let start, raf, shards, done = false, playing = false;
+  const song = new Audio("Why.m4a");
+  song.preload = "auto";
+  const tag = document.createElement("div");
+  tag.textContent = "why ~ h4teboy";
+  tag.style.cssText = "position:fixed;top:16px;left:18px;z-index:100001;font-size:11px;letter-spacing:.18em;color:rgba(255,255,255,.55);opacity:0;transition:opacity .8s;pointer-events:none";
+  document.body.appendChild(tag);
+  function frame(now) {
+    start ??= now;
+    let t = (now - start) / 1000;
+    if (t >= 3.3 && !playing) {   // song starts as the zoom starts
+      playing = true;
+      song.play().then(() => { tag.style.opacity = 1; }).catch(() => {});
+    }
+    if (playing && song.currentTime > 0 && !song.paused) t = 3.3 + song.currentTime;   // stay in sync
+    const [lx, ly] = gaze(t);
+    const zoomAmt = ease(3.3, 4.7, t) - ease(9.7, 10.7, t);
+    const z = Math.pow(16, zoomAmt);
+    const blink = ease(11.0, 11.2, t);
+    const open = ease(0.3, 1.3, t) * (1 - blink);
+    const unit = Math.min(W * 0.4, H * 0.62);
+    const beat = HITS.reduce((sum, b) => { const d = t - 3.3 - b - BEAT_OFFSET; return sum + (d < 0 ? Math.exp(-d * d * 900) : Math.exp(-d * 11)); }, 0);
+    const s = Math.min(W, H) * 0.2 * (1 + beat * 0.14);
+    const split = ease(8.38, 9.0, t), fall = 0;
+    const hA = t < 9.0 ? ease(3.9, 4.25, t) : 0;
+
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = `rgba(0,0,0,${1 - ease(11.6, 12.9, t)})`; g.fillRect(0, 0, W, H);
+    if (beat > 0.02 && t < 8.3) {   // red glow around the edges on each beat
+      const glow = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.hypot(W, H) / 2);
+      glow.addColorStop(0, "rgba(200,0,30,0)");
+      glow.addColorStop(1, `rgba(200,0,30,${beat * 0.5})`);
+      g.fillStyle = glow; g.fillRect(0, 0, W, H);
+    }
+    if (!shards && t >= 9.0) {   // turn the broken heart into loose pieces
+      shards = [];
+      for (let y = 0; y < H; y += ch)
+        for (let x = 0; x < W; x += cw)
+          if (heart(x - W / 2, y - H / 2, 1, 0, s) && Math.random() < 0.6)
+            shards.push({ x, y, dx: (x - W / 2) * Math.random() * 0.8, dy: (y - H / 2) * Math.random() * 0.8,
+              jx: (Math.random() - 0.5) * 24, jy: (Math.random() - 0.5) * 24, lag: Math.random() * 0.4,
+              c: ".+*:"[Math.random() * 4 | 0] });
+    }
+    for (let row = 0; row * ch < H; row++) {
+      for (let col = 0; col * cw < W; col++) {
+        const x = col * cw, y = row * ch, px = x - W / 2, py = y - H / 2;
+        const n = hash(col, row);
+        if (hA > 0) {
+          // some pieces crumble away and drop
+          const drop = fall * s * 2.5 * hash(col, 7);
+          const half = heart(px, py - drop, split, fall, s);
+          if (half && n > fall * 0.7) {
+            const lit = clamp(0.85 - Math.hypot(px / s + 0.45, py / s + 0.45) * 0.3 + n * 0.25);
+            g.fillStyle = `rgba(${200 + lit * 55 | 0},${lit * 40 | 0},${30 + lit * 40 | 0},${hA})`;
+            g.fillText(CHARS[8 + (lit * (CHARS.length - 9) | 0)], x, y);
+            continue;
+          }
+        }
+        let v = eye((px / unit) / z, (py / unit) / z, lx, ly, open, t);
+        if (v <= 0.02) continue;
+        v *= 1 - ease(11.2, 11.6, t);
+        if (v <= 0.02) continue;
+        v = clamp(v + (hash(col + (t * 6 | 0), row) - 0.5) * 0.12);
+        const c = 50 + v * 190 | 0;
+        g.fillStyle = `rgb(${c},${c},${c + 8})`;
+        g.fillText(CHARS[v * (CHARS.length - 1) | 0], x, y);
+      }
+    }
+    if (shards) shards.forEach((p, i) => {
+      const burst = ease(9.0, 11.0, t), fly = ease(11.1 + p.lag, 12.5 + p.lag, t), white = ease(10.4, 12.0, t);
+      const star = window.introStars?.[i % 3] ?? { sx: W / 2, sy: H / 2 };
+      const x = p.x + p.dx * burst, y = p.y + p.dy * burst;
+      g.fillStyle = `rgb(255,${30 + white * 225 | 0},${50 + white * 205 | 0})`;
+      g.fillText(p.c, x + (star.sx + p.jx - x) * fly, y + (star.sy + p.jy - y) * fly);
+    });
+    if (t > 13.0) return end();
+    raf = requestAnimationFrame(frame);
+  }
+
+  function end() {
+    if (done) return;
+    done = true;
+    cancelAnimationFrame(raf);
+    removeEventListener("resize", size);
+    box.style.opacity = 0;
+    box.style.pointerEvents = "none";
+    setTimeout(() => box.remove(), 1000);
+  }
+  // stop clicks during the intro from opening links on the page underneath
+  box.addEventListener("click", e => e.stopPropagation());
+  addEventListener("resize", size);
+
+  // browsers only allow sound after a click
+  box.style.background = "#000";
+  const enter = document.createElement("div");
+  enter.textContent = "click to enter";
+  enter.style.cssText = "position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:100000;color:#aaa;font-size:13px;letter-spacing:.2em;cursor:pointer";
+  document.body.appendChild(enter);
+  enter.addEventListener("click", e => {
+    e.stopPropagation();
+    enter.remove();
+    song.muted = true;   // unlock audio now, play it later
+    song.play().then(() => { if (!playing) { song.pause(); song.currentTime = 0; } song.muted = false; })
+      .catch(() => { song.muted = false; });
+    g.fillStyle = "#000"; g.fillRect(0, 0, W, H);   // no flash of the page behind
+    box.style.background = "";
+    raf = requestAnimationFrame(frame);
+  });
+})();
+  </script>
+</body>
+</html>
